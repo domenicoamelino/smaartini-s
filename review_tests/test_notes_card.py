@@ -108,15 +108,17 @@ class Card(unittest.TestCase):
         store.process_next(self.root,fail);status=card.status(self.root,card.get(self.root,self.session['token']))
         self.assertIn('recovery_path',status);self.assertNotIn('dashboard_path',status)
 
-    def test_blank_drawing_response_gets_one_structural_retry(self):
+    def test_blank_drawing_response_gets_targeted_repair(self):
         self.prepare();jid=card.start(self.root,self.session);job=self.job(jid)
         target=self.root/'blank-drawing';target.mkdir();source=store.source_pages(self.root,jid)[0]
         blank=page();blank['blocks'][0].update(kind='drawing',text='')
-        with patch('notes_models._generate_single',side_effect=[blank,page()]) as infer:
+        fixed=page();fixed['blocks'][0]['reviewed']=False
+        repaired={'schema':'smartinis-notes-repair/1','image_sha256':source['sha256'],'blocks':fixed['blocks'],'unresolved_ids':[]}
+        with patch('notes_models._generate_single',side_effect=[blank,repaired]) as infer:
             result=models._extracted_page(self.root,job,source,target)
         self.assertEqual(infer.call_count,2);self.assertEqual(result['blocks'][0]['text'],page()['blocks'][0]['text'])
-        self.assertTrue((target/'validation-error.json').exists())
-        self.assertTrue((target/'validation-retry-1').is_dir())
+        self.assertTrue((target/'regional-validation-0.json').exists())
+        self.assertTrue((target/'targeted-repair-1').is_dir())
         self.assertEqual(models.BLOCK['properties']['text']['minLength'],1)
 
     def test_repeated_blank_drawings_fail_without_fabricating_text(self):
@@ -124,9 +126,9 @@ class Card(unittest.TestCase):
         blank=page();blank['blocks'][0].update(kind='drawing',text='')
         target=self.root/'repeat-blank';target.mkdir();source=store.source_pages(self.root,jid)[0]
         with patch('notes_models._generate_single',side_effect=lambda *a,**k:copy.deepcopy(blank)) as infer:
-            with self.assertRaisesRegex(ValueError,'empty text/descriptions.*after one structural retry'):
+            with self.assertRaisesRegex(ValueError,'Identical invalid repair response'):
                 models._extracted_page(self.root,job,source,target)
-        self.assertEqual(infer.call_count,2);self.assertFalse((target/'result.json').exists())
+        self.assertEqual(infer.call_count,3);self.assertFalse((target/'result.json').exists())
 
     def test_completed_invalid_response_is_preserved_and_only_retry_is_run(self):
         self.prepare();jid=card.start(self.root,self.session);job=self.job(jid)
@@ -134,7 +136,9 @@ class Card(unittest.TestCase):
         blank=page();blank['blocks'][0]['text']=''
         (target/'partial.txt').write_text(json.dumps(blank));(target/'metrics.json').write_text(json.dumps({'done_reason':'stop'}))
         (target/'request-metadata.json').write_text(json.dumps({'source_image_sha256':source['sha256']}))
-        with patch('notes_models._generate_single',return_value=page()) as infer:
+        fixed=page();fixed['blocks'][0]['reviewed']=False
+        repaired={'schema':'smartinis-notes-repair/1','image_sha256':source['sha256'],'blocks':fixed['blocks'],'unresolved_ids':[]}
+        with patch('notes_models._generate_single',return_value=repaired) as infer:
             models._extracted_page(self.root,job,source,target)
         self.assertEqual(infer.call_count,1);self.assertEqual(json.loads((target/'partial.txt').read_text())['blocks'][0]['text'],'')
 

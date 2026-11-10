@@ -42,8 +42,10 @@ def route(handler,worker,method):
                 origin)})
         elif suffix=='api/notes' and method=='GET':
             available=notes_models.available_mb()
+            import notes_ocr_pipeline as ocr
+            minimum=ocr.minimum_mb() if ocr.enabled() else int(os.environ.get('NOTES_MIN_AVAILABLE_MB','8192'))
             handler.send(200,{'notes':notes.listing(worker.ROOT,owner),
-                'resource_wait':available is None or available<int(os.environ.get('NOTES_MIN_AVAILABLE_MB','8192'))})
+                'resource_wait':available is None or available<minimum})
         elif suffix=='api/upload' and method=='POST':
             from urllib.parse import unquote
             title=unquote(handler.headers.get('X-Notes-Title',''))

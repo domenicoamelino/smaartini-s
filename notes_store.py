@@ -231,10 +231,47 @@ def view(root, jid, owner):
         job = _owned(db, jid, owner)
         payload = _payload(db, job)
         history = [dict(r) for r in db.execute('SELECT revision,sha256,created FROM notes_revisions WHERE id=? ORDER BY revision', (jid,))]
-    return {'page_sha256': fingerprint(payload['page']) if payload else None,
+    return {'processing': processing(root,jid,owner),
+        'page_sha256': fingerprint(payload['page']) if payload else None,
         'job': {k: job[k] for k in ['id','title','language','image_sha256','state','current','approved','error','created','updated','notes_date']},
         'payload': payload, 'history': history,
         'sources':[{'index':i,'sha256':v['sha256'],'mime':v.get('mime',job['mime'])} for i,v in enumerate(source_pages(root,jid))]}
+
+
+def processing(root,jid,owner):
+    """Owner-authenticated progress only; never return source text or raw model output."""
+    with review.connection(root) as db:
+        job=_owned(db,jid,owner)
+        row=db.execute('SELECT * FROM notes_tasks WHERE id=? ORDER BY created DESC LIMIT 1',(jid,)).fetchone()
+    if not row:return None
+    task=dict(row); work=folder(root,jid)/'work'/task['key']
+    result={'stage':task['stage'],'status':task['status']}
+    if task['status']=='queued':
+        import notes_models
+        import notes_ocr_pipeline as ocr
+        available=notes_models.available_mb()
+        minimum=ocr.minimum_mb() if ocr.enabled() else int(os.environ.get('NOTES_MIN_AVAILABLE_MB','8192'))
+        result['message']=('Waiting for safe memory headroom; source remains queued' if available is None or
+            available<minimum else 'Waiting for the shared processing slot')
+        return result
+    try:
+        picture=json.loads((work/'progress.json').read_text())
+        result.update(picture=picture['picture'],total=picture['total'])
+        target=work if picture['total']==1 else work/('picture-%03d'%picture['picture'])
+        progress=json.loads((target/'repair-progress.json').read_text())
+        result.update({k:progress[k] for k in ('stage','attempt','maximum_attempts','regions','remaining') if k in progress})
+    except (OSError,ValueError,KeyError,TypeError):pass
+    labels={'extract':'Extracting source image','ocr':'Reading text with PaddleOCR','transcribing':'Verifying printed text and handwriting with Qwen 9B',
+        'waiting-memory':'Waiting for safe Qwen 9B memory headroom','repairing':'Reinspecting original image',
+        'validating':'Validating regions','validating-repair':'Validating repaired regions',
+        'validated':'Regions validated','manual-review':'Recognition needs manual review', 'paused':'Recognition paused'}
+    result['message']=labels.get(result['stage'],'Notes '+task['stage'])
+    if result.get('attempt'):
+        label='image check' if result['stage']=='transcribing' else 'repair'
+        result['message']+=' · %s %d of 2'%(label,result['attempt'])
+    if result.get('regions'):result['message']+=' · %d regions'%result['regions']
+    if task['status']=='failed':result['message']='Recognition needs manual review; original and attempts retained'
+    return result
 
 
 def listing(root, owner):

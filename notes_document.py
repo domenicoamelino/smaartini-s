@@ -1,4 +1,4 @@
-"""Notes v1 document contracts. No inference, authorization, storage or approval side effects.
+"""Notes v1/v2 contracts. V2 permits explicitly unlocated text without invented boxes.
 
 Callers must authenticate the owner and persist immutable revisions separately.
 Model confidence is intentionally not used to authorize source material.
@@ -48,7 +48,7 @@ def validate_page(page):
             raise ValueError('Use 1–10 source pictures')
         ids=[]
         for source in page['pages']:
-            if source.get('schema')!='smartinis-notes-page/1':
+            if source.get('schema') not in ('smartinis-notes-page/1','smartinis-notes-page/2'):
                 raise ValueError('Nested Notes documents are not supported')
             validate_page(source)
             ids.extend(b['id'] for b in source['blocks'])
@@ -58,7 +58,7 @@ def validate_page(page):
             raise ValueError('Picture-set hash does not match its ordered sources')
         return fingerprint(page)
     _keys(page, ['schema', 'image_sha256', 'blocks', 'relations', 'edge_clipping'])
-    if page['schema'] != 'smartinis-notes-page/1':
+    if page['schema'] not in ('smartinis-notes-page/1','smartinis-notes-page/2'):
         raise ValueError('Unsupported Notes page schema')
     if not isinstance(page['image_sha256'], str) or not re.fullmatch('[0-9a-f]{64}', page['image_sha256']):
         raise ValueError('Invalid original image hash')
@@ -77,12 +77,15 @@ def validate_page(page):
         if not isinstance(block['kind'], str) or block['kind'] not in KINDS:
             raise ValueError('Invalid block kind')
         box = block['bbox']
-        if (not isinstance(box, list) or len(box) != 4 or
+        unlocated=page['schema']=='smartinis-notes-page/2' and box is None
+        if not unlocated and (not isinstance(box, list) or len(box) != 4 or
             any(type(n) not in (int, float) or not math.isfinite(n) or not 0 <= n <= 1 for n in box) or
             box[0] >= box[2] or box[1] >= box[3]):
             raise ValueError('Invalid normalized bounding box')
         _text(block['text'])
         _flags(block['uncertainties'])
+        if unlocated and not block['uncertainties']:
+            raise ValueError('Unlocated source text requires an explicit review uncertainty')
         if type(block['reviewed']) is not bool or type(block['excluded']) is not bool:
             raise ValueError('Invalid review status')
         if block['kind'] in {'crossout', 'illegible'} and not block['excluded']:

@@ -14,6 +14,25 @@ import traffic_control as traffic
 class Traffic(unittest.TestCase):
     setUp=fixture.NotesHTTP.setUp
     tearDown=fixture.NotesHTTP.tearDown
+    def test_notes_repair_progress_failure_and_owner_isolation(self):
+        jid,key=self.note();work=notes_store.folder(self.root,jid)/'work'/key;work.mkdir(parents=True)
+        (work/'progress.json').write_text(json.dumps({'picture':1,'total':1}))
+        (work/'repair-progress.json').write_text(json.dumps({'stage':'repairing','attempt':1,'regions':2}))
+        with review.connection(self.root) as db:db.execute("UPDATE notes_tasks SET status='running' WHERE key=?",(key,))
+        own=traffic.snapshot(self.worker,'alice')['jobs'][0]
+        self.assertIn('Reinspecting original image',own['stage']);self.assertIn('repair 1 of 2',own['stage'])
+        self.assertEqual(traffic.snapshot(self.worker,'bob')['jobs'],[])
+        with self.assertRaises(KeyError):notes_store.processing(self.root,jid,'bob')
+        with review.connection(self.root) as db:db.execute("UPDATE notes_tasks SET status='failed' WHERE key=?",(key,))
+        own=traffic.snapshot(self.worker,'alice')['jobs'][0]
+        self.assertEqual(own['status'],'needs_review');self.assertIn('manual review',own['stage'])
+    def test_notes_resource_wait_does_not_claim_or_infer(self):
+        jid,key=self.note()
+        with patch('notes_models.available_mb',return_value=None):
+            value=notes_store.view(self.root,jid,'alice')
+        self.assertIn('memory',value['processing']['message'])
+        with review.connection(self.root) as db:
+            self.assertEqual(db.execute('SELECT status FROM notes_tasks WHERE key=?',(key,)).fetchone()[0],'queued')
     def audio(self,state='queued',owner='alice'):
         jid=('a' if owner=='alice' else 'b')*32;folder=self.root/('processed-fixture_'+jid);folder.mkdir()
         (folder/'source.wav').write_bytes(b'original')

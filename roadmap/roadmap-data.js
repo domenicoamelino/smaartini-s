@@ -45,7 +45,7 @@ window.SMARTINI_ROADMAP = {
       "id": "notes",
       "phase": "p1",
       "title": "Notes 0.3.0",
-      "description": "Delivered handwritten Notes workflow.",
+      "description": "Delivered Notes review/approval foundation; A.2 remains in Hypercare. The active replacement extraction pipeline uses dedicated OCR measurements plus coordinate-free Qwen 9B transcription and source-referenced Markdown recaps for printed, handwritten and mixed pages. Existing immutable revisions, source/final approvals and approved-only ingestion are preserved. Isolated regression checks and sample Markdown generation passed; runtime activation is verified and owner testing is pending. Full-page handwriting and complex-layout accuracy remain open acceptance gates.",
       "status": "delivered",
       "dependsOn": [],
       "milestone": false,

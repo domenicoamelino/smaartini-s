@@ -54,8 +54,13 @@ def snapshot(worker,owner):
                 except OSError:pass
             rows.append(dict(id=r['id'],key=r['key'],kind='meeting-recap',owner=r['owner'],title=title,status=r['status'],stage=stage,percent=None,created=r['created'],activity=None))
         if os.environ.get('SMARTINIS_NOTES_ENABLED')=='1' and db.execute("SELECT 1 FROM sqlite_master WHERE name='notes_tasks'").fetchone():
-            for r in db.execute("SELECT t.key,t.id,t.status,t.stage,t.created,j.owner,j.title FROM notes_tasks t JOIN notes_jobs j ON j.id=t.id WHERE t.status IN ('queued','running','cancelled')"):
-                r=dict(r);rows.append(dict(id=r['id'],key=r['key'],kind='notes',owner=r['owner'],title=r['title'],status=r['status'],stage='Notes '+r['stage'],percent=None,created=r['created'],activity=None))
+            for r in db.execute("SELECT t.key,t.id,t.status,t.stage,t.created,j.owner,j.title FROM notes_tasks t JOIN notes_jobs j ON j.id=t.id WHERE t.status IN ('queued','running','cancelled','failed') AND t.base=j.current"):
+                r=dict(r);stage='Notes '+r['stage']
+                if r['owner']==owner:
+                    import notes_store
+                    progress=notes_store.processing(worker.ROOT,r['id'],owner)
+                    if progress:stage=progress.get('message',stage)
+                rows.append(dict(id=r['id'],key=r['key'],kind='notes',owner=r['owner'],title=r['title'],status='needs_review' if r['status']=='failed' else r['status'],stage=stage,percent=None,created=r['created'],activity=None))
     if os.environ.get('SMARTINIS_RESEARCH_ENABLED')=='1':
         import research_jobs
         for job in research_jobs.active(worker.ROOT):
@@ -68,6 +73,9 @@ def snapshot(worker,owner):
     for r in rows:
         r['position']=positions.get((r['kind'],r['key']))
         row_minimum=minimum
+        if r['kind']=='notes':
+            import notes_ocr_pipeline as ocr
+            if ocr.enabled():row_minimum=ocr.minimum_mb()
         if r['kind']=='meeting-recap' and os.environ.get('SMARTINIS_RECAP_RAM_GUARD','1')!='0':
             row_minimum=int(os.environ.get('RECAP_RAM_HEADROOM_MB','2048'))
         r['reason']=('Waiting for the running job to finish' if running else 'Processing slot is busy (possibly ingestion)' if occupied else 'Waiting for enough available memory' if row_minimum and resources['available_mb'] is not None and resources['available_mb']<row_minimum else 'Waiting for the worker to claim this job') if r['status']=='queued' else ''

@@ -9,6 +9,7 @@ def main():
     root=Path(__file__).resolve().parents[1]
     env=dict(os.environ,MEETING_TEST_PLATFORM_ROOT=str(root))
     commands=[(root,['-m','unittest','discover','-s','research_tests','-v']),(root,[str(root/'tools/check_review.py')]),
+              (root,[str(root/'tools/check_notes.py')]),
               (root,[str(root/'tools/check_knowledge.py')]),
               (root,[str(root/'tools/check_traffic.py')]),
               (root,[str(root/'tools/check_recovery.py')]),

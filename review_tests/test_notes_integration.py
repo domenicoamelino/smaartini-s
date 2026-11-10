@@ -35,6 +35,32 @@ class Client(FakeClient):
 
 
 class Integration(unittest.TestCase):
+    def test_targeted_repair_resends_verified_image_and_exact_feedback(self):
+        import base64
+        with review.connection(self.root) as db:job=dict(db.execute('SELECT * FROM notes_jobs').fetchone())
+        source=notes.source_pages(self.root,self.jid)[0]
+        feedback={'requested_region_ids':['B000001'],'validation_errors':[{'region_id':'B000001','bbox':[0,1.02,1,1.05],
+            'constraint':'Every normalized coordinate must be within [0,1]'}]}
+        captured=[]
+        class Opener:
+            def open(inner,request,timeout):
+                if isinstance(request,str):return io.BytesIO(json.dumps({'models':[{
+                    'name':'qwen3.5:4b','capabilities':['vision']}]}).encode())
+                captured.append(json.loads(request.data))
+                result={'schema':'smartinis-notes-repair/1','image_sha256':source['sha256'],
+                    'blocks':[],'unresolved_ids':['B000001']}
+                return io.BytesIO((json.dumps({'message':{'content':json.dumps(result)}})+'\n'+
+                    json.dumps({'done':True,'done_reason':'stop'})+'\n').encode())
+        work=self.root/'repair-request';work.mkdir()
+        with patch('notes_models.build_opener',return_value=Opener()):
+            notes_models._generate_single(self.root,job,'extract',None,work,source=source,content_data=feedback)
+        request=captured[0];message=request['messages'][1]
+        self.assertEqual(base64.b64decode(message['images'][0]),(notes.folder(self.root,self.jid)/source['derivative']).read_bytes())
+        self.assertEqual(json.loads(message['content'])['repair_DATA'],feedback)
+        self.assertEqual(request['format'],notes_models.repair_schema(feedback,source['sha256']))
+        self.assertIn('TARGETED REPAIR',request['messages'][0]['content'])
+        self.assertEqual(json.loads((work/'request-metadata.json').read_text())['repair_feedback'],feedback)
+
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name);notes.init(self.root)
         self.jid=notes.submit(self.root,'alice','request','Synthetic','English',image())

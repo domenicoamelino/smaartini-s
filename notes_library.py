@@ -31,6 +31,10 @@ def summaries(root,owner):
         elif job['current']!=job['approved']:status='Ready for review'
         elif indexed==job['approved']:status='In knowledge base'
         else:status='Approved · awaiting ingestion'
+        if state=='failed' or state.endswith(('-queued','-running')):
+            import notes_store
+            progress=notes_store.processing(root,job['id'],owner)
+            if progress:status=progress.get('message',status)
         rows.append({'id':job['id'],'kind':'notes','title':job['title'],'meeting_date':job.get('notes_date') or '',
             'state':state,'status':status,'revision':job['current'] or None,'approved_revision':job['approved'],
             'indexed_revision':indexed,'updated':job['updated'],'created':job['created']})
