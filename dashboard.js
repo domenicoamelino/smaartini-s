@@ -265,6 +265,7 @@ function dirty() { return recapDirty() || transcriptDirty(); }
 function updateButtons() {
   const changed = dirty(), pending = !!selected?.review?.pending;
   for (const control of [$('recap'), $('title'), $('date'), $('people'), ...$('speakers').querySelectorAll('input')]) control.disabled = busy || pending;
+  $('edit-title').disabled = busy || pending || selected?.review?.transcript_reviewed === false;
   $('save').disabled = busy || !recapDirty() || pending || transcriptDirty() || selected?.review?.transcript_reviewed === false;
   $('approve').disabled = busy || changed || pending || selected?.review?.recap_ready === false || selected?.meeting.approved_revision === selected?.review?.revision;
   transcriptButtons();
@@ -286,6 +287,7 @@ async function openMeeting(id) {
   const error = item.error || item.review_error || item.indexing_error;
   $('meeting-error').textContent = error || ''; $('meeting-error').hidden = !error;
   $('workspace').hidden = !data.review;
+  $('edit-title').hidden = !data.review;
   if (!data.review) { original = ''; return; }
   const value = data.review;
   $('recap-detail').value = value.pending_detail_level || value.detail_level || 'short';
@@ -332,9 +334,19 @@ async function start() {
   try { const session = await api('session'); csrf = session.csrf; $('account').textContent = session.user.name; $('login').hidden = true; await route(); }
   catch (error) { $('listing').hidden = true; notice(error.message, true); }
 }
+$('edit-title').addEventListener('click', () => {
+  selectTab('details');
+  $('title').focus();
+  $('title').select();
+});
 $('save').addEventListener('click', async () => {
   if (!selected?.review || busy || !dirty()) return;
-  if (!$('title').reportValidity() || !$('date').reportValidity()) return;
+  for (const field of [$('title'), $('date')]) {
+    if (field.validity.valid) continue;
+    selectTab('details');
+    field.reportValidity();
+    return;
+  }
   busy = true; updateButtons();
   const id = selected.meeting.id, revision = selected.review.revision;
   try {

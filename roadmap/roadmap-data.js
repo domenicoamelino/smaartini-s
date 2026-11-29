@@ -65,7 +65,7 @@ window.SMARTINI_ROADMAP = {
       "id": "dashboard",
       "phase": "p1",
       "title": "Shared dashboard",
-      "description": "Delivered shared Audio, Notes and Text dashboard.",
+      "description": "Delivered shared Audio, Notes and Text dashboard. The Audio review workspace includes a shortcut to edit the meeting title through the existing draft save flow. Deployed assets and worker health are verified. An authenticated title save has yet to be verified live.",
       "status": "delivered",
       "dependsOn": [],
       "milestone": false,
