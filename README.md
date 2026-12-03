@@ -1,5 +1,6 @@
 # SMARTINI’s
 
+BLABLABLAS\
 ![SMARTINI’s logo](assets/brand/smartinis-logo.png)
 
 *Turn recordings into reviewed notes. Turn reviewed notes into knowledge.*
