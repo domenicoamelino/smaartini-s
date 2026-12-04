@@ -269,6 +269,8 @@ def act(root, jid, owner, obj):
                 'detail_level':detail_level,'ai_instructions':ai_instructions,
                 'feedback_history':payload.get('feedback_history',[]),
                 'authoritative_recap':payload.get('authoritative_recap'), 'mapping':mapping,'edits':edits}
+            if os.environ.get('SMARTINIS_MEETING_INTELLIGENCE') == '1' and detail_level != 'short':
+                task_data['meeting_intelligence'] = True
             request_key='transcript-confirm:'+str(number)
             c.execute('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',(task,jid,number,request_key,json.dumps(task_data),'queued',time.time()))
             c.execute('UPDATE meetings SET pending=? WHERE id=?',(task,jid))
@@ -281,6 +283,8 @@ def act(root, jid, owner, obj):
             task_data={'content':'','transcript':transcript,'metadata':metadata,'feedback':'',
                 'detail_level':detail_level,'ai_instructions':ai_instructions,
                 'authoritative_recap':None,'mapping':mapping,'edits':edits}
+            if os.environ.get('SMARTINIS_MEETING_INTELLIGENCE') == '1' and detail_level != 'short':
+                task_data['meeting_intelligence'] = True
             c.execute('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',
                 (task,jid,expected,'regenerate:'+task,json.dumps(task_data),'queued',time.time()))
             c.execute('UPDATE meetings SET pending=?,error=NULL WHERE id=?',(task,jid))
@@ -453,7 +457,15 @@ def process_next(root, generate):
     work = Path(meeting['folder'])/'review-work'/task['key']
     try:
         work.mkdir(parents=True, exist_ok=True)
-        content = _text(generate(payload, work), 'Generated recap')
+        if payload.get('meeting_intelligence'):
+            import meeting_intelligence
+            from meeting_vocabulary import Vocabulary
+            generated = meeting_intelligence.generate(
+                payload, work, Vocabulary(root/'meeting-vocabulary.sqlite3'), meeting['owner'],
+            )
+        else:
+            generated = generate(payload, work)
+        content = _text(generated, 'Generated recap')
         with connection(root) as c:
             c.execute('BEGIN IMMEDIATE')
             current = _meeting(c, task['id'], meeting['owner'])

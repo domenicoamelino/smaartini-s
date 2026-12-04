@@ -20,3 +20,8 @@ header{flex-wrap:wrap}header>div{display:flex;align-items:center;gap:5px}.brand{
 .knowledge-confirm{max-width:min(560px,90vw);color:#203a32;background:#fff;border:1px solid #dce4dd;border-radius:12px;padding:24px}.knowledge-confirm::backdrop{background:#0006}.knowledge-confirm .knowledge-actions{justify-content:flex-end}
 
 #workspace>fieldset{min-width:0;margin:20px 0;padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--paper)}#workspace>fieldset textarea{width:100%;min-height:80px}#workspace>fieldset select{max-width:100%}#workspace>fieldset button{white-space:normal}#workspace>fieldset legend{font-weight:600;padding:0 6px}
+#vocabulary-fields{min-width:0;margin:0;padding:16px;border:1px solid var(--border);border-radius:8px}
+#vocabulary-acronyms{flex-wrap:wrap;justify-content:flex-start}
+#vocabulary-acronyms button{flex:0 0 auto}
+#vocabulary-entries .history-row{flex-wrap:wrap;overflow-wrap:anywhere}
+#vocabulary-entries .history-row span{min-width:0}

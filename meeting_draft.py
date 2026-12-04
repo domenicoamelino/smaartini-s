@@ -72,6 +72,28 @@ def topic_paragraphs(note):
     return result
 
 
+def normalize_recap_markdown(text):
+    """Decode escaped line breaks introducing Markdown blocks."""
+    return re.sub(
+        r'(?<!\\)(?:\\n)+(?=\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\*\*\S))',
+        lambda match: '\n' * (len(match[0]) // 2),
+        text,
+    )
+
+
+def recap_structure_problem(text):
+    """Recognize unfinished Markdown and leaked serialization in generated text."""
+    if re.search(r'"\}\s*$', text):
+        return 'Recap contains a stray JSON ending'
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    heading = re.compile(r'(?:#{1,6}\s+\S.*|\*\*[^*\n]+\*\*:?)')
+    if lines and heading.fullmatch(lines[-1]):
+        return 'Recap ends with a heading without body text'
+    if lines and lines[-1].endswith(':'):
+        return 'Recap ends with an introduction without its supporting text'
+    return None
+
+
 def unsupported_names(payload,text):
     """Attendee lists never license assigning anonymous source to that person."""
     confirmed={s.get('speaker_name','').casefold() for s in payload['transcript']['segments'] if s.get('speaker_confirmed') and not s.get('excluded_from_recap')}
@@ -106,6 +128,7 @@ def _generate(payload,archive):
     model=os.environ.get('REVIEW_MODEL',os.environ.get('REPORT_MODEL',MODEL))
     level,instructions=options(payload)
     tokens,detail=LEVELS[level]
+    check_structure = level in {'medium', 'long'}
     context=int(os.environ.get('REVIEW_CONTEXT','32768'))
     if not 16384<=context<=32768:raise ValueError('Review context must be between 16384 and 32768')
     args=report.parser().parse_args([str(archive/'source.json'),'--model',model,'--context',str(context),
@@ -181,13 +204,19 @@ def _generate(payload,archive):
             if consolidate:
                 sections=out.get('sections') if isinstance(out,dict) else None
                 if not isinstance(sections,list) or not sections:raise ValueError('Invalid consolidation JSON')
-                covered=[];texts=[]
+                covered=[];texts=[];broken_sections=[]
                 for section in sections:
                     if not isinstance(section,dict):raise ValueError('Invalid consolidation section JSON')
                     ids=section.get('topic_ids');text=section.get('text')
                     if not isinstance(ids,list) or not ids or any(not isinstance(x,str) for x in ids):raise ValueError('Invalid topic coverage JSON')
                     if not isinstance(text,str) or not text.strip():raise ValueError('Invalid recap JSON')
-                    covered.extend(ids);texts.append(text.strip())
+                    covered.extend(ids)
+                    text=re.sub(r'\s*\[S\d+[^\]]*\]','',text).strip()
+                    if check_structure:
+                        text=normalize_recap_markdown(text)
+                    if check_structure and (not text or recap_structure_problem(text)):
+                        broken_sections.append((len(texts),ids))
+                    texts.append(text)
                 missing=expected-set(covered);unknown=set(covered)-expected
                 duplicate=len(covered)!=len(set(covered))
                 if missing and not unknown and not duplicate and len(missing)<=max(1,len(expected)//10):
@@ -198,9 +227,30 @@ def _generate(payload,archive):
                     recovery.event(archive,'coverage_recovered',stage=label,topics=len(missing))
                 if set(covered)!=expected or len(covered)!=len(expected):
                     raise ValueError('Topic coverage JSON invalid; missing='+','.join(sorted(expected-set(covered)))+'; unknown='+','.join(sorted(unknown))+'; duplicate='+str(duplicate))
+                if broken_sections:
+                    if label.endswith(' — concise wording'):
+                        raise ValueError('Recap wording refinement returned an unfinished section')
+                    for index,ids in broken_sections:
+                        # Keep the evidence for the entire section, including details
+                        # the model may have omitted after acknowledging its IDs.
+                        replacement='\n\n'.join(topic_lookup[sid] for sid in sorted(ids))
+                        if problem := recap_structure_problem(replacement):
+                            raise ValueError(problem)
+                        texts[index]=replacement
+                    recovery.event(archive,'section_structure_recovered',stage=label,
+                        sections=len(broken_sections),topics=sum(len(ids) for _,ids in broken_sections))
+                if check_structure:
+                    for part in texts:
+                        if problem := recap_structure_problem(part):
+                            raise ValueError(problem)
                 text='\n\n'.join(texts)
             else:text=out.get('recap') if isinstance(out,dict) else None
             if not isinstance(text,str) or not text.strip() or len(text)>50000:raise ValueError('Invalid recap output')
+            text=re.sub(r'\s*\[S\d+[^\]]*\]','',text).strip()
+            if check_structure:
+                text=normalize_recap_markdown(text)
+                if problem := recap_structure_problem(text):
+                    raise ValueError(problem)
             if unsupported_names(payload,text):raise ValueError('Unconfirmed participant attribution in recap JSON; use anonymous phrasing and keep different personal backgrounds separate')
             return text
         old_prompt='Output language: '+language+'\n'+instruction+'\nDATA:\n'+report.wire({**base,'source':data})
@@ -237,13 +287,17 @@ def _generate(payload,archive):
             return text
         if refined_key and refined_key in cache:
             saved=cache[refined_key]
-            if isinstance(saved,str) and saved.strip() and not unsupported_names(payload,saved):
+            if check_structure and isinstance(saved,str):
+                saved=normalize_recap_markdown(saved)
+            if isinstance(saved,str) and saved.strip() and not unsupported_names(payload,saved) and (not check_structure or not recap_structure_problem(saved)):
                 recovery.event(archive,'stage_reused',stage=label)
                 if key in partitioned_keys:partitioned_labels.add(label)
                 return saved
         if key in cache or compatible in cache:
             saved=cache.get(key,cache.get(compatible))
-            if isinstance(saved,str) and saved.strip() and not unsupported_names(payload,saved):
+            if check_structure and isinstance(saved,str):
+                saved=normalize_recap_markdown(saved)
+            if isinstance(saved,str) and saved.strip() and not unsupported_names(payload,saved) and (not check_structure or not recap_structure_problem(saved)):
                 recovery.event(archive,'stage_reused',stage=label)
                 if key in partitioned_keys or compatible in partitioned_keys:partitioned_labels.add(label)
                 return refine_complete(saved) if refined_key else saved
@@ -257,7 +311,7 @@ def _generate(payload,archive):
                 raise
             # One bounded repair attempt. Existing successful source stages keep
             # their cache keys; only the failed stage is requested again.
-            compact=prompt+'\nValidation detail: '+recovery.safe_message(exc)+'\nRecovery instruction: return complete JSON, preserving every topic and the selected detail level. Remove repetition and quotations, never source coverage. Stop after the required JSON object.'
+            compact=prompt+'\nValidation detail: '+recovery.safe_message(exc)+'\nRecovery instruction: return complete JSON, preserving every topic and the selected detail level. Remove repetition and quotations, never source coverage. Complete headings and list introductions, and use real line breaks in the decoded Markdown. Stop after the required JSON object.'
             available=args.context-len((stage_system+compact).encode())-args.token_safety
             limit=min(stage_tokens+1600,available)
             if limit<1000:raise report.ReportError('Insufficient context for compact recovery; saved notes remain available') from exc
@@ -333,6 +387,8 @@ def _generate(payload,archive):
                 result=request(merged,'Reconcile complete meeting',consolidate=True,word_target=meeting_target,refine=True)
                 global_reconciled='Reconcile complete meeting' not in partitioned_labels
             else:recovery.event(archive,'global_reconciliation_skipped_context')
+    if check_structure and (problem := recap_structure_problem(result)):
+        raise ValueError(problem + '; saved source stages remain available for recovery')
     if len(result)>60000:
         raise ValueError('Complete recap exceeds editor allowance; saved source sections remain available for recovery')
     report.save(archive/'generation.json',{'model':model,'detail_level':level,

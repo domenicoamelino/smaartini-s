@@ -163,6 +163,84 @@ class MeetingWideReconciliation(unittest.TestCase):
             self.assertGreater(meta['consolidation_batches'],1);self.assertTrue(meta['global_reconciled'])
             self.assertIn('Reconcile complete meeting',labels);self.assertIn('later qualifications',text)
 
+class RecapStructureTests(unittest.TestCase):
+    def test_rejects_observed_incomplete_endings(self):
+        for text in (
+            '## Planning\n**Next Steps and Proposals**',
+            'A decision was made.\n\n**Follow-up Actions**',
+            'Two potential technical paths were identified:',
+            r'Follow-up Actions:\n* Send the note."}',
+        ):
+            with self.subTest(text=text):
+                self.assertIsNotNone(draft.recap_structure_problem(text))
+
+    def test_medium_and_long_retry_a_normal_stop_with_an_empty_section(self):
+        class Client:
+            def __init__(self, args, archive):
+                self.archive = archive
+
+            def discover(self):
+                draft.report.save(self.archive / 'model_info.json', {'fixture': True})
+
+            def generate(self, prompt, label, system, schema=None):
+                if 'compact recovery' in label:
+                    return {'recap': '## Follow-up Actions\n\nReview the pilot results.'}
+                return {'recap': '## Follow-up Actions'}
+
+        for level in ('medium', 'long'):
+            with self.subTest(level=level), tempfile.TemporaryDirectory() as tmp, patch.object(draft.report, 'Ollama', Client):
+                payload = {'metadata': {}, 'detail_level': level, 'transcript': {
+                    'segments': [{'start': 0, 'end': 10, 'text': 'Review the pilot results.'}],
+                }}
+                archive = Path(tmp)
+                self.assertIn('Review the pilot results.', draft.generate(payload, archive))
+                self.assertIn('compact_retry', (archive / 'events.jsonl').read_text())
+
+    def test_repairs_an_unfinished_section_from_source_without_model_retry(self):
+        calls = []
+
+        class Client:
+            def __init__(self, args, archive):
+                self.archive = archive
+
+            def discover(self):
+                draft.report.save(self.archive / 'model_info.json', {'fixture': True})
+
+            def generate(self, prompt, label, system, schema=None):
+                calls.append(label)
+                if 'sections' not in schema['properties']:
+                    return {'recap': '## Source evidence\n\nThe pilot requires a rollback plan.'}
+                data = json.loads(prompt.split('DATA:\n', 1)[1])
+                ids = [row['topic_id'] for row in data['source']]
+                return {'sections': [
+                    {'topic_ids': ids[:1], 'text': '## Verified decision\n\nThe pilot was approved.'},
+                    {'topic_ids': ids[1:], 'text': 'Two potential technical paths were identified:'},
+                ]}
+
+        segments = [{'start': i * 60, 'end': i * 60 + 10, 'text': 'Pilot evidence. ' * 200} for i in range(10)]
+        for level in ('medium', 'long'):
+            with self.subTest(level=level), tempfile.TemporaryDirectory() as tmp, patch.object(draft.report, 'Ollama', Client):
+                archive = Path(tmp)
+                payload = {'metadata': {}, 'detail_level': level, 'transcript': {'segments': segments}}
+                recap = draft.generate(payload, archive)
+                self.assertIn('The pilot was approved.', recap)
+                self.assertIn('The pilot requires a rollback plan.', recap)
+                self.assertNotIn('Two potential technical paths', recap)
+                self.assertIn('section_structure_recovered', (archive / 'events.jsonl').read_text())
+                self.assertFalse(any('compact recovery' in label for label in calls))
+
+    def test_mixed_escaped_and_real_line_breaks_keep_all_bullets(self):
+        text = '## Risks\n\nFirst risk.' + r'\n*   **Second risk:** Details.\n*   Third risk.'
+        expected = '## Risks\n\nFirst risk.\n*   **Second risk:** Details.\n*   Third risk.'
+        self.assertEqual(draft.normalize_recap_markdown(text), expected)
+        self.assertIsNone(draft.recap_structure_problem(expected))
+        self.assertEqual(draft.normalize_recap_markdown(r'Path C:\new\notes'), r'Path C:\new\notes')
+
+    def test_accepts_complete_markdown_with_supported_lists(self):
+        text = '## Technical Discussion\n\nOptions include:\n\n- Run a pilot.\n\n**Follow-up Actions**\n\n- Review the result'
+        self.assertIsNone(draft.recap_structure_problem(text))
+
+
 class WorkingNoteFiltering(unittest.TestCase):
     def test_empty_labels_and_model_status_are_not_facts(self):
         self.assertEqual(draft.topic_paragraphs('### Thematic Outcomes\n\n**Technical Evolution and Core Competencies**'),[])

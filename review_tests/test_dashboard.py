@@ -81,6 +81,47 @@ class DashboardTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_acronym_edits_update_owner_database_and_meeting_json(self):
+        from meeting_vocabulary import Vocabulary
+
+        path = 'api/meetings/' + self.job['id'] + '/vocabulary'
+        csrf = self.session()
+        status, initial, _ = self.request(path)
+        self.assertEqual(status, 200)
+        self.assertEqual(initial['detected'], [])
+        body = dict(action='suggest', observed='JCA', replacement='Internal name',
+                    revision=initial['revision'])
+        self.assertEqual(self.request(path, body)[0], 403)
+        self.assertEqual(self.request(path, cookie='bob-session')[0], 404)
+        self.assertEqual(self.request(path, {**body, 'revision':-1}, csrf=csrf)[0], 409)
+        projection = self.folder/'vocabulary-review.json'
+        self.assertFalse(projection.exists())
+        with patch('meeting_vocabulary.report.save', side_effect=OSError('fixture write failure')):
+            self.assertEqual(self.request(path, body, csrf=csrf)[0], 503)
+        db = Vocabulary(self.root/'meeting-vocabulary.sqlite3')
+        self.assertEqual(db.entries('alice'), [])
+
+        status, pending, _ = self.request(path, body, csrf=csrf)
+        self.assertEqual(status, 200)
+        self.assertFalse(pending['entries'][0]['approved'])
+        self.assertEqual(json.loads(projection.read_text(encoding='utf-8')), pending)
+        edited = {**body, 'replacement':'Corrected internal name', 'previous':body['replacement']}
+        status, saved, _ = self.request(path, edited, csrf=csrf)
+        self.assertEqual(status, 200)
+        self.assertEqual(saved['entries'], [{'observed':'JCA', 'replacement':edited['replacement'], 'approved':False}])
+        status, approved, _ = self.request(path, {**edited, 'action':'approve'}, csrf=csrf)
+        self.assertEqual(status, 200)
+        self.assertTrue(approved['entries'][0]['approved'])
+        self.assertEqual(db.entries('alice'), approved['entries'])
+        self.assertEqual(db.entries('bob'), [])
+        self.assertEqual(json.loads(projection.read_text(encoding='utf-8')), approved)
+        # A later update from another entry point refreshes the projection on read.
+        db.suggest('alice', 'RTO', 'Recovery time objective')
+        status, refreshed, _ = self.request(path)
+        self.assertEqual(status, 200)
+        self.assertEqual(refreshed['entries'], db.entries('alice'))
+        self.assertEqual(json.loads(projection.read_text(encoding='utf-8')), refreshed)
+
     def session(self, owner='alice-session'):
         status, value, _ = self.request('api/session', cookie=owner)
         self.assertEqual(status, 200)

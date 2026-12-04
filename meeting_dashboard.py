@@ -241,6 +241,34 @@ def detail(worker, job):
     return {'meeting': metadata, 'review': value, 'history': history}
 
 
+def vocabulary_response(handler, worker, job, owner, method):
+    from meeting_vocabulary import Vocabulary
+
+    if job['state'] != 'completed':
+        raise AccessError(409, 'Wait for the transcript before editing acronyms.')
+    review.ensure(worker.ROOT, job)
+    change = None
+    if method == 'POST':
+        change = json.loads(handler.rfile.read(handler.length(4096)))
+        if not isinstance(change, dict):
+            raise AccessError(400, 'Invalid vocabulary change.')
+    with review.connection(worker.ROOT) as db:
+        meeting = db.execute('SELECT current FROM meetings WHERE id=? AND owner=?',
+                             (job['id'], owner)).fetchone()
+        revision = meeting['current']
+    if change is not None and (type(change.get('revision')) is not int or change['revision'] != revision):
+        raise AccessError(409, 'The transcript changed. Reload the Acronyms tab before saving.')
+    directory, _ = review._checked_files(job['folder'], revision)
+    transcript = read_json(directory/'transcript.json')
+    vocabulary = Vocabulary(worker.ROOT/'meeting-vocabulary.sqlite3')
+    try:
+        result = vocabulary.meeting_review(owner, Path(job['folder'])/'vocabulary-review.json',
+                                           transcript, revision, change)
+    except ValueError as exc:
+        raise AccessError(400, str(exc)) from None
+    handler.send(200, result)
+
+
 def download_response(handler,worker,job,name):
     review.ensure(worker.ROOT,job)
     value=review.view(worker.ROOT,job['id'],job['owner'])
@@ -413,6 +441,8 @@ def route(handler, worker, method):
             job = owned_job(worker, parts[2], owner)
             if method == 'GET' and len(parts) == 3:
                 handler.send(200, detail(worker, job))
+            elif method in ('GET', 'POST') and len(parts) == 4 and parts[3] == 'vocabulary':
+                vocabulary_response(handler, worker, job, owner, method)
             elif method == 'GET' and len(parts) == 4 and parts[3] == 'audio':
                 audio_response(handler, worker, job)
             elif method == 'GET' and len(parts) == 4 and parts[3] in ('transcript.txt','transcript.md','transcript.json','recovered.md','generation-log.json'):

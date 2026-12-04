@@ -317,7 +317,95 @@ async function showHistory(id, revision) {
   try { const data = await api(`meetings/${id}/revisions/${revision}`); $('history-title').textContent = 'Revision ' + revision + ' · read only'; renderText($('history-preview'), data.report); $('history-dialog').showModal(); }
   catch (error) { notice(error.message, true); }
 }
-function selectTab(name) { for (const tab of ['recap', 'transcript', 'details', 'history']) { $('tab-' + tab).setAttribute('aria-selected', tab === name ? 'true' : 'false'); $('panel-' + tab).hidden = tab !== name; } }
+let vocabularyData, previousSuggestion, vocabularyRequest = 0;
+function vocabularyStatus(message, failed = false) {
+  $('vocabulary-status').textContent = message;
+  $('vocabulary-status').classList.toggle('error', failed);
+}
+function editVocabulary(observed, replacement = '', previous = null) {
+  $('vocabulary-observed').value = observed;
+  $('vocabulary-replacement').value = replacement;
+  previousSuggestion = previous ? {observed, replacement:previous} : null;
+  $('vocabulary-replacement').focus();
+}
+function renderVocabulary(data) {
+  vocabularyData = data;
+  $('vocabulary-detected').replaceChildren(...data.detected.map(term => Object.assign(element('option'), {value:term})));
+  const detected = $('vocabulary-acronyms');
+  detected.replaceChildren();
+  for (const term of data.detected) {
+    const button = element('button', term, 'secondary');
+    button.addEventListener('click', () => editVocabulary(term));
+    detected.append(button);
+  }
+  if (!data.detected.length) detected.append(element('p', 'No acronyms detected.', 'hint'));
+  const entries = $('vocabulary-entries');
+  entries.replaceChildren();
+  for (const entry of data.entries) {
+    const row = element('div', undefined, 'history-row');
+    const edit = element('button', 'Edit', 'secondary');
+    edit.addEventListener('click', () => editVocabulary(entry.observed, entry.replacement,
+                                                        entry.approved ? null : entry.replacement));
+    row.append(element('strong', entry.observed), element('span', entry.replacement),
+               element('span', entry.approved ? 'Approved' : 'Pending'), edit);
+    if (!entry.approved) {
+      const approve = element('button', 'Approve correction', 'secondary');
+      approve.addEventListener('click', () => updateVocabulary({
+        action:'approve', observed:entry.observed, replacement:entry.replacement,
+      }));
+      row.append(approve);
+    }
+    entries.append(row);
+  }
+  if (!data.entries.length) entries.append(element('p', 'No corrections saved yet.', 'hint'));
+}
+async function loadVocabulary() {
+  const id = selected?.meeting?.id;
+  if (!id) return;
+  const request = ++vocabularyRequest;
+  vocabularyData = null;
+  previousSuggestion = null;
+  $('vocabulary-form').reset();
+  $('vocabulary-acronyms').replaceChildren();
+  $('vocabulary-entries').replaceChildren();
+  $('vocabulary-fields').disabled = true;
+  vocabularyStatus('Loading acronyms…');
+  try {
+    const data = await api('meetings/' + id + '/vocabulary');
+    if (request !== vocabularyRequest || selected?.meeting?.id !== id) return;
+    renderVocabulary(data);
+    $('vocabulary-fields').disabled = false;
+    vocabularyStatus('');
+  } catch (error) {
+    if (request === vocabularyRequest && selected?.meeting?.id === id) vocabularyStatus(error.message, true);
+  }
+}
+async function updateVocabulary(change) {
+  const id = selected?.meeting?.id;
+  if (!id || !vocabularyData || $('vocabulary-fields').disabled) return;
+  const request = ++vocabularyRequest;
+  $('vocabulary-fields').disabled = true;
+  vocabularyStatus('Saving…');
+  try {
+    const data = await api('meetings/' + id + '/vocabulary', {...change, revision:vocabularyData.revision});
+    if (request !== vocabularyRequest || selected?.meeting?.id !== id) return;
+    renderVocabulary(data);
+    $('vocabulary-form').reset();
+    previousSuggestion = null;
+    vocabularyStatus(change.action === 'approve' ? 'Correction approved.' : 'Suggestion saved.');
+  } catch (error) {
+    if (request === vocabularyRequest && selected?.meeting?.id === id) vocabularyStatus(error.message, true);
+  } finally {
+    if (request === vocabularyRequest && selected?.meeting?.id === id) $('vocabulary-fields').disabled = false;
+  }
+}
+$('vocabulary-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const observed = $('vocabulary-observed').value.trim();
+  updateVocabulary({action:'suggest', observed, replacement:$('vocabulary-replacement').value.trim(),
+                    previous:previousSuggestion?.observed === observed ? previousSuggestion.replacement : null});
+});
+function selectTab(name) { for (const tab of ['recap', 'transcript', 'details', 'acronyms', 'history']) { $('tab-' + tab).setAttribute('aria-selected', tab === name ? 'true' : 'false'); $('panel-' + tab).hidden = tab !== name; } }
 function navigate(id = '') {
   if (dirty() && !confirm('Discard your unsaved edits? The last saved revision will remain unchanged.')) return;
   original = ''; selected = null;
@@ -367,7 +455,7 @@ $('confirm-approval').addEventListener('click', async () => {
   finally { busy = false; $('confirm-approval').disabled = false; updateButtons(); }
 });
 $('toggle-edit').addEventListener('click', () => { const edit = $('recap-label').hidden; if (!edit) renderText($('recap-preview'), $('recap').value); $('recap-label').hidden = !edit; $('recap-preview').hidden = edit; $('toggle-edit').textContent = edit ? 'Preview text' : 'Edit recap'; if (edit) $('recap').focus(); });
-for (const name of ['recap', 'transcript', 'details', 'history']) $('tab-' + name).addEventListener('click', () => selectTab(name));
+for (const name of ['recap', 'transcript', 'details', 'acronyms', 'history']) $('tab-' + name).addEventListener('click', () => { selectTab(name); if (name === 'acronyms') loadVocabulary(); });
 for (const id of ['recap', 'title', 'date', 'people']) $(id).addEventListener('input', updateButtons);
 $('back').addEventListener('click', () => navigate());
 $('refresh').addEventListener('click', () => loadList().catch(error => notice(error.message, true)));
