@@ -9,6 +9,8 @@ The opt-in recap pipeline starts with the existing reviewed transcript. It leave
 
 The worker stores vocabulary in meeting-vocabulary.sqlite3 under its archive root. The CLI uses the reviewer’s owner ID and supports inspection, manual suggestions and explicit approval. The acronym scan can add a pending expansion when the transcript itself supplies it. It can also suggest a repeated one-letter acronym variant if exactly one approved term matches. Only an approved mapping is included as a spelling hint in subsequent matching recap requests. The transcript and quoted evidence keep their reviewed wording.
 
+The **Acronyms** link in the dashboard header opens your searchable vocabulary across meetings. Detected terms come from the transcript revisions currently indexed in Knowledge for your Audio meetings. Newly indexed meetings are included when the page loads. Withdrawn meetings stop contributing detected terms. Saved corrections stay in your vocabulary.
+
 The meeting dashboard has an **Acronyms** tab. Select a detected term, enter the preferred wording and choose **Save suggestion**. Use **Edit** to change a saved suggestion and **Approve correction** to make it eligible for future recaps. The editor uses the signed-in reviewer’s vocabulary. Saving or approving also updates the meeting folder’s editable vocabulary-review.json, which reflects detected acronyms and current SQLite values. SQLite is the source of truth. Earlier generated runs retain their own vocabulary snapshots.
 
 ~~~sh

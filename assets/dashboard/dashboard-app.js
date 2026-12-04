@@ -183,17 +183,20 @@ function editVocabulary(observed, replacement = '', previous = null) {
 function renderVocabulary(data) {
   vocabularyData = data;
   $('vocabulary-detected').replaceChildren(...data.detected.map(term => Object.assign(element('option'), {value:term})));
+  const query = $('vocabulary-filter').value.trim().toLowerCase();
   const detected = $('vocabulary-acronyms');
+  const matches = data.detected.filter(term => term.toLowerCase().includes(query));
   detected.replaceChildren();
-  for (const term of data.detected) {
+  for (const term of matches) {
     const button = element('button', term, 'secondary');
     button.addEventListener('click', () => editVocabulary(term));
     detected.append(button);
   }
-  if (!data.detected.length) detected.append(element('p', 'No acronyms detected.', 'hint'));
+  if (!matches.length) detected.append(element('p', query ? 'No matching acronyms.' : 'No acronyms detected.', 'hint'));
   const entries = $('vocabulary-entries');
   entries.replaceChildren();
-  for (const entry of data.entries) {
+  const saved = data.entries.filter(entry => (entry.observed + ' ' + entry.replacement).toLowerCase().includes(query));
+  for (const entry of saved) {
     const row = element('div', undefined, 'history-row');
     const edit = element('button', 'Edit', 'secondary');
     edit.addEventListener('click', () => editVocabulary(entry.observed, entry.replacement,
@@ -209,11 +212,20 @@ function renderVocabulary(data) {
     }
     entries.append(row);
   }
-  if (!data.entries.length) entries.append(element('p', 'No corrections saved yet.', 'hint'));
+  if (!saved.length) entries.append(element('p', query ? 'No matching corrections.' : 'No corrections saved yet.', 'hint'));
+}
+function vocabularyPath() {
+  if (location.hash.toLowerCase() === '#acronyms') return 'vocabulary';
+  const id = selected?.meeting?.id;
+  return id ? 'meetings/' + id + '/vocabulary' : null;
 }
 async function loadVocabulary() {
-  const id = selected?.meeting?.id;
-  if (!id) return;
+  const target = vocabularyPath();
+  if (!target) return;
+  const global = target === 'vocabulary';
+  $(global ? 'global-vocabulary-host' : 'meeting-vocabulary-host').append($('vocabulary-editor'));
+  $('vocabulary-filter').value = '';
+  $('vocabulary-detected-title').textContent = global ? 'Detected in indexed Audio meetings' : 'Detected in this transcript';
   const request = ++vocabularyRequest;
   vocabularyData = null;
   previousSuggestion = null;
@@ -223,34 +235,35 @@ async function loadVocabulary() {
   $('vocabulary-fields').disabled = true;
   vocabularyStatus('Loading acronyms…');
   try {
-    const data = await api('meetings/' + id + '/vocabulary');
-    if (request !== vocabularyRequest || selected?.meeting?.id !== id) return;
+    const data = await api(target);
+    if (request !== vocabularyRequest || vocabularyPath() !== target) return;
     renderVocabulary(data);
     $('vocabulary-fields').disabled = false;
     vocabularyStatus('');
   } catch (error) {
-    if (request === vocabularyRequest && selected?.meeting?.id === id) vocabularyStatus(error.message, true);
+    if (request === vocabularyRequest && vocabularyPath() === target) vocabularyStatus(error.message, true);
   }
 }
 async function updateVocabulary(change) {
-  const id = selected?.meeting?.id;
-  if (!id || !vocabularyData || $('vocabulary-fields').disabled) return;
+  const target = vocabularyPath();
+  if (!target || !vocabularyData || $('vocabulary-fields').disabled) return;
   const request = ++vocabularyRequest;
   $('vocabulary-fields').disabled = true;
   vocabularyStatus('Saving…');
   try {
-    const data = await api('meetings/' + id + '/vocabulary', {...change, revision:vocabularyData.revision});
-    if (request !== vocabularyRequest || selected?.meeting?.id !== id) return;
+    const data = await api(target, {...change, revision:vocabularyData.revision});
+    if (request !== vocabularyRequest || vocabularyPath() !== target) return;
     renderVocabulary(data);
     $('vocabulary-form').reset();
     previousSuggestion = null;
     vocabularyStatus(change.action === 'approve' ? 'Correction approved.' : 'Suggestion saved.');
   } catch (error) {
-    if (request === vocabularyRequest && selected?.meeting?.id === id) vocabularyStatus(error.message, true);
+    if (request === vocabularyRequest && vocabularyPath() === target) vocabularyStatus(error.message, true);
   } finally {
-    if (request === vocabularyRequest && selected?.meeting?.id === id) $('vocabulary-fields').disabled = false;
+    if (request === vocabularyRequest && vocabularyPath() === target) $('vocabulary-fields').disabled = false;
   }
 }
+$('vocabulary-filter').addEventListener('input', () => { if (vocabularyData) renderVocabulary(vocabularyData); });
 $('vocabulary-form').addEventListener('submit', event => {
   event.preventDefault();
   const observed = $('vocabulary-observed').value.trim();
@@ -266,7 +279,13 @@ function navigate(id = '') {
 async function route() {
   const id = location.hash.slice(1).toLowerCase();
   try {
-    if (/^[a-f0-9]{32}$/.test(id)) await openMeeting(id);
+    $('global-vocabulary').hidden = id !== 'acronyms';
+    if (id === 'acronyms') {
+      selected = null;
+      $('meeting').hidden = true;
+      $('listing').hidden = true;
+      await loadVocabulary();
+    } else if (/^[a-f0-9]{32}$/.test(id)) await openMeeting(id);
     else { selected = null; $('meeting').hidden = true; $('listing').hidden = false; await loadList(); }
   } catch (error) { notice(error.message, true); }
 }

@@ -124,6 +124,22 @@ def check_csrf(headers, owner, cookie, key):
         raise AccessError(403, 'Page session expired. Refresh before saving.') from None
 
 
+def indexed_approval(folder, entry):
+    committed = entry.get('committed') or {}
+    revision = committed.get('approval_revision')
+    if type(revision) is not int or revision < 1:
+        return None
+    directory = Path(folder) / 'review' / f'r{revision:06d}'
+    approval = read_json(directory/'approval.json')
+    raw = (directory/'knowledge.md').read_bytes()
+    if (committed.get('file_id') and committed.get('indexed_at')
+            and approval.get('revision') == revision
+            and approval.get('knowledge_sha256') == hashlib.sha256(raw).hexdigest()
+            and committed.get('approval_sha256') == approval['knowledge_sha256']):
+        return approval
+    return None
+
+
 def ingestion_record(root, folder):
     home = Path(os.environ.get('MEETING_INGESTION_HOME', str(Path(root).parent / 'ingestion'))).expanduser()
     output = {'indexed_revision': None, 'indexed_at': None, 'indexing_pending': False,
@@ -135,17 +151,9 @@ def ingestion_record(root, folder):
     try:
         entry = read_json(path).get('meetings', {}).get(Path(folder).name, {})
         output['indexing_pending'] = bool(entry.get('pending'))
-        committed = entry.get('committed') or {}
-        revision = committed.get('approval_revision')
-        if type(revision) is int and revision > 0:
-            directory = Path(folder) / 'review' / f'r{revision:06d}'
-            approval = read_json(directory / 'approval.json')
-            raw = (directory / 'knowledge.md').read_bytes()
-            if (committed.get('file_id') and committed.get('indexed_at')
-                    and approval.get('revision') == revision
-                    and approval.get('knowledge_sha256') == hashlib.sha256(raw).hexdigest()
-                    and committed.get('approval_sha256') == approval['knowledge_sha256']):
-                output.update(indexed_revision=revision, indexed_at=committed['indexed_at'])
+        approval = indexed_approval(folder, entry)
+        if approval:
+            output.update(indexed_revision=approval['revision'], indexed_at=entry['committed']['indexed_at'])
         latest = home / 'last-run.json'
         if latest.exists():
             for item in read_json(latest).get('errors', []):
@@ -269,6 +277,43 @@ def vocabulary_response(handler, worker, job, owner, method):
     handler.send(200, result)
 
 
+def global_vocabulary_response(handler, worker, owner, method):
+    from meeting_vocabulary import Vocabulary, transcript_acronyms
+
+    change = None
+    if method == 'POST':
+        change = json.loads(handler.rfile.read(handler.length(4096)))
+        if not isinstance(change, dict):
+            raise AccessError(400, 'Invalid vocabulary change.')
+    home = Path(os.environ.get('MEETING_INGESTION_HOME', str(Path(worker.ROOT).parent/'ingestion'))).expanduser()
+    try:
+        index = read_json(home/'state.json').get('meetings', {})
+    except FileNotFoundError:
+        index = {}
+    states = lifecycle.all_states(worker.ROOT)
+    with worker.connect() as db:
+        folders = [Path(row['folder']) for row in db.execute(
+            "SELECT folder FROM jobs WHERE owner=? AND state='completed' AND folder IS NOT NULL", (owner,))]
+    detected = set()
+    for folder in folders:
+        entry = index.get(folder.name)
+        state = states.get(folder.name)
+        if not entry or (state and (state['owner'] != owner or state['status'] != 'active')):
+            continue
+        try:
+            approval = indexed_approval(folder, entry)
+            if approval and approval.get('owner') == owner:
+                directory, _ = review._checked_files(folder, approval['revision'])
+                detected.update(transcript_acronyms(read_json(directory/'transcript.json')))
+        except (OSError, ValueError, KeyError, TypeError, review.Conflict):
+            continue
+    try:
+        data = Vocabulary(worker.ROOT/'meeting-vocabulary.sqlite3').review(owner, detected, change=change)
+    except ValueError as exc:
+        raise AccessError(400, str(exc)) from None
+    handler.send(200, data)
+
+
 def download_response(handler,worker,job,name):
     review.ensure(worker.ROOT,job)
     value=review.view(worker.ROOT,job['id'],job['owner'])
@@ -355,6 +400,8 @@ def route(handler, worker, method):
                 raise AccessError(415, 'Use JSON for dashboard changes.')
         if method == 'GET' and suffix == 'api/session':
             handler.send(200, {'user': user, 'csrf': csrf_token(owner, cookie, worker.API_KEY, handler.headers.get('X-Meeting-Origin', ''))})
+        elif suffix == 'api/vocabulary' and method in ('GET', 'POST'):
+            global_vocabulary_response(handler, worker, owner, method)
         elif suffix=='api/traffic' and method=='GET':
             handler.send(200,traffic_control.snapshot(worker,owner))
         elif suffix=='api/traffic' and method=='POST':

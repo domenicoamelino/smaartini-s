@@ -212,6 +212,34 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(value['revision'], 1)
         self.assertEqual(value['metadata']['meeting_title'], fixture.BASE['meeting_title'])
 
+    def test_global_vocabulary_detects_indexed_terms_and_keeps_corrections_private(self):
+        path = 'api/vocabulary'
+        csrf = self.session()
+        status, initial, _ = self.request(path)
+        self.assertEqual(status, 200)
+        self.assertEqual(initial['detected'], [])
+        self.action('correct', segment='S000001', content='The PMO will review this.', request_key='vocab')
+        test_review.review.process_next(self.root, lambda payload, archive:'The PMO will review this.')
+        self.action('approve', revision=2)
+        self.assertEqual(self.request(path)[1]['detected'], [])
+        approval = json.loads((self.folder/'review/r000002/approval.json').read_text(encoding='utf-8'))
+        home = self.root/'ingestion'
+        home.mkdir(exist_ok=True)
+        committed = {'approval_revision':2,'approval_sha256':approval['knowledge_sha256'],
+                     'indexed_at':1,'file_id':'indexed-fixture'}
+        fixture.report.save(home/'state.json',{'meetings':{self.folder.name:{'committed':committed}}})
+        self.assertEqual(self.request(path)[1]['detected'], ['PMO'])
+        self.assertEqual(self.request(path,cookie='bob-session')[1]['detected'], [])
+        term = {'observed':'PMO','replacement':'Project Management Office'}
+        self.assertEqual(self.request(path,{**term,'action':'suggest'})[0],403)
+        self.assertFalse(self.request(path,{**term,'action':'suggest'},csrf=csrf)[1]['entries'][0]['approved'])
+        self.assertTrue(self.request(path,{**term,'action':'approve'},csrf=csrf)[1]['entries'][0]['approved'])
+        self.assertEqual(self.request(path,cookie='bob-session')[1]['entries'],[])
+        dashboard.lifecycle.change(self.root,self.folder.name,'alice','remove',0)
+        data = self.request(path)[1]
+        self.assertEqual(data['detected'],[])
+        self.assertTrue(data['entries'][0]['approved'])
+
     def test_indexing_never_inferred_from_approval(self):
         self.action('approve')
         _, value, _ = self.request('api/meetings/'+self.job['id'])

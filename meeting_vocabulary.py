@@ -12,6 +12,11 @@ ACRONYM = re.compile(r'\b[A-Z][A-Z0-9]{1,9}\b')
 EXPANSION = re.compile(r'\b((?:[A-Za-z][A-Za-z-]*\s+){1,7}[A-Za-z][A-Za-z-]*)\s*\(([A-Z][A-Z0-9]{1,9})\)')
 
 
+def transcript_acronyms(transcript):
+    return {term for row in transcript['segments'] if not row.get('excluded_from_recap')
+            for term in ACRONYM.findall(row['text'])}
+
+
 class Vocabulary:
     def __init__(self, path):
         self.path = path
@@ -71,9 +76,9 @@ class Vocabulary:
 
     def meeting_review(self, owner, path, transcript, revision, change=None):
         """Project the current reviewer vocabulary alongside meeting acronym detection."""
-        detected = sorted({term for row in transcript['segments'] if not row.get('excluded_from_recap')
-                           for term in ACRONYM.findall(row['text'])})
-        path = Path(path)
+        return self.review(owner, transcript_acronyms(transcript), revision, change, Path(path))
+
+    def review(self, owner, detected, revision=None, change=None, path=None):
         with self.connect() as db:
             # Serialize projection writes with vocabulary changes, including CLI writes.
             db.execute('BEGIN IMMEDIATE')
@@ -89,8 +94,8 @@ class Vocabulary:
                     self._approve(db, owner, observed, replacement)
                 else:
                     raise ValueError('Choose Save suggestion or Approve correction.')
-            projection = dict(revision=revision, detected=detected, entries=self._entries(db, owner))
-            if change is not None or path.exists():
+            projection = dict(revision=revision, detected=sorted(detected), entries=self._entries(db, owner))
+            if path is not None and (change is not None or path.exists()):
                 try:
                     current = json.loads(path.read_text(encoding='utf-8'))
                 except (FileNotFoundError, ValueError):

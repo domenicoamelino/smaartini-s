@@ -25,3 +25,8 @@ header{flex-wrap:wrap}header>div{display:flex;align-items:center;gap:5px}.brand{
 #vocabulary-acronyms button{flex:0 0 auto}
 #vocabulary-entries .history-row{flex-wrap:wrap;overflow-wrap:anywhere}
 #vocabulary-entries .history-row span{min-width:0}
+
+#global-vocabulary-host{background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:20px}
+#vocabulary-filter{max-width:28rem}
+
+#vocabulary-acronyms{max-height:20rem;overflow:auto;align-content:flex-start}
