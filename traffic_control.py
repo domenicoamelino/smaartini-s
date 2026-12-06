@@ -16,9 +16,21 @@ def memory():
 
 def slot_busy(root):
     try:
-        inode=str((Path(root)/'.smartinis-heavy.lock').stat().st_ino)
-        return any(len(parts:=line.split())>5 and parts[5].endswith(':'+inode) for line in Path('/proc/locks').read_text().splitlines())
-    except OSError:return None
+        locks = Path('/proc/locks').read_text().splitlines()
+        try:
+            file = (Path(root)/'.smartinis-heavy.lock').stat()
+        except FileNotFoundError:
+            return False
+        ref = os.major(file.st_dev), os.minor(file.st_dev), file.st_ino
+        for line in locks:
+            parts = line.split()
+            if len(parts) > 5 and parts[1] == 'FLOCK':
+                major, minor, inode = parts[5].split(':')
+                if (int(major, 16), int(minor, 16), int(inode)) == ref:
+                    return True
+        return False
+    except (OSError, ValueError):
+        return None
 
 def snapshot(worker,owner):
     rows=[]

@@ -75,6 +75,20 @@ The dashboard only records wrapper runs; direct legacy importer calls bypass it.
 Before shutdown, wait for audio and ingestion work. After startup inspect both
 system and user services and verify the timer; a completed recap alone does not
 prove successful indexing or Telegram delivery.
+## Stage 0.7 System Control
+
+Open **Traffic Control** with an Open WebUI administrator account. The System
+Control panel shows configured or effective mode, maintenance state, the shared
+heavy slot, and a sampled resource view. Standard accounts keep their existing
+owner-scoped queue view. The panel updates every ten seconds while the page is
+visible and offers a manual refresh.
+
+Select an operating mode and apply it, or use **Drain heavy work** to hold new
+heavy claims while current work finishes. Watch the slot and the drain status.
+**Resume heavy work** clears the hold and retains the configured mode and resource
+floors. Intake and reads remain available. When preparing to power off, still
+check active uploads and use the host's normal shutdown commands.
+
 ## Stage 0.6 drain and shutdown
 
 Run the lifecycle CLI on the Linux host as the archive owner:

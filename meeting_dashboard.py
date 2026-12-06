@@ -20,6 +20,7 @@ import meeting_review as review
 import meeting_flow as flow
 import knowledge_lifecycle as lifecycle
 import traffic_control
+import system_control
 
 PREFIX = '/meeting-ui/dashboard'
 VERSION = '2.7.1'
@@ -27,7 +28,8 @@ JID = re.compile(r'[a-f0-9]{32}\Z')
 ASSETS = {'': ('dashboard.html', 'text/html'),
           'dashboard.js': ('dashboard.js', 'text/javascript'),
           'dashboard.css': ('dashboard.css', 'text/css'),
-          'traffic.js': ('traffic.js','text/javascript')}
+          'traffic.js': ('traffic.js','text/javascript'),
+          'system-control.js': ('system-control.js','text/javascript')}
 
 
 class AccessError(Exception):
@@ -87,8 +89,13 @@ def identity(headers):
     if (not isinstance(value, dict) or value.get('role') not in ('admin', 'user')
             or not isinstance(value.get('id'), str) or not 1 <= len(value['id']) <= 200):
         raise AccessError(403, 'This Open WebUI account is not enabled for meetings.')
-    # Never return WebUI's token/email/permission payload to the browser.
-    return {'id': value['id'], 'name': str(value.get('name') or 'Your account')[:200]}, token
+    return {'id': value['id'], 'name': str(value.get('name') or 'Your account')[:200],
+            'role': value['role']}, token
+
+
+def browser_user(user):
+    # Keep the existing browser profile narrow. The server verifies roles separately.
+    return {'id': user['id'], 'name': user['name']}
 
 
 def browser_origin(value):
@@ -399,7 +406,22 @@ def route(handler, worker, method):
             if handler.headers.get_content_type() != 'application/json':
                 raise AccessError(415, 'Use JSON for dashboard changes.')
         if method == 'GET' and suffix == 'api/session':
-            handler.send(200, {'user': user, 'csrf': csrf_token(owner, cookie, worker.API_KEY, handler.headers.get('X-Meeting-Origin', ''))})
+            handler.send(200, {'user': browser_user(user), 'system_control': user.get('role') == 'admin',
+                               'csrf': csrf_token(owner, cookie, worker.API_KEY, handler.headers.get('X-Meeting-Origin', ''))})
+        elif suffix == 'api/system' and method in ('GET', 'POST'):
+            if user.get('role') != 'admin':
+                raise AccessError(403, 'System Control requires an Open WebUI administrator.')
+            thread = getattr(handler.server, 'worker_thread', None)
+            worker_alive = thread.is_alive() if thread is not None else None
+            if method == 'GET':
+                handler.send(200, system_control.snapshot(worker.ROOT, worker_alive=worker_alive))
+            else:
+                body = json.loads(handler.rfile.read(handler.length(4096)))
+                try:
+                    result = system_control.apply(worker.ROOT, body, worker_alive=worker_alive)
+                except ValueError as exc:
+                    raise AccessError(400, str(exc)) from None
+                handler.send(200, result)
         elif suffix == 'api/vocabulary' and method in ('GET', 'POST'):
             global_vocabulary_response(handler, worker, owner, method)
         elif suffix=='api/traffic' and method=='GET':

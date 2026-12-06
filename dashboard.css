@@ -30,3 +30,32 @@ header{flex-wrap:wrap}header>div{display:flex;align-items:center;gap:5px}.brand{
 #vocabulary-filter{max-width:28rem}
 
 #vocabulary-acronyms{max-height:20rem;overflow:auto;align-content:flex-start}
+.system-control {
+  margin: 20px 0;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.system-control p, .system-control h2 { margin: 0 0 6px; }
+.system-heading, .system-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.system-heading { justify-content: space-between; align-items: start; }
+.system-actions { margin: 16px 0 10px; }
+.system-actions label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.system-actions select { min-width: 10rem; margin: 0; }
+.system-mode { font-weight: 650; color: var(--green); }
+.system-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 20px;
+  border-top: 1px solid var(--border);
+  margin: 14px 0 8px;
+  padding-top: 12px;
+}
+.system-metrics dt { color: var(--muted); font-size: .85rem; }
+.system-metrics dd { margin: 3px 0 0; overflow-wrap: anywhere; font-weight: 650; }
+.system-control [data-message] { margin-top: 8px; }
+@media (max-width: 720px) {
+  .system-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .system-actions button { padding-inline: 12px; }
+}

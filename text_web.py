@@ -91,7 +91,7 @@ def route(handler,worker,method):
             public=os.environ.get('TEXT_PUBLIC_ORIGIN',os.environ.get('NOTES_PUBLIC_ORIGIN','')).rstrip('/')
             if public:public=dashboard.browser_origin(public)
             if urlsplit(origin).netloc!=handler.headers.get('Host','') and origin!=public:raise dashboard.AccessError(403,'Open Text through the configured WebUI address')
-            handler.send(200,{'user':user,'csrf':dashboard.csrf_token(owner,cookie,worker.API_KEY,origin)})
+            handler.send(200,{'user':dashboard.browser_user(user),'csrf':dashboard.csrf_token(owner,cookie,worker.API_KEY,origin)})
         elif suffix.startswith('api/doc/'):
             parts=suffix.split('/');jid=parts[2]
             if len(parts)==5 and parts[3]=='revision' and method=='GET':

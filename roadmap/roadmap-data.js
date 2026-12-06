@@ -389,13 +389,25 @@ window.SMARTINI_ROADMAP = {
       "id": "worker-lifecycle",
       "phase": "p2",
       "title": "Stage 0.6 · Graceful drain and shutdown",
-      "description": "Pause new heavy claims during maintenance and give in-flight work a bounded shutdown window. An isolated signal and restart check verified durable queue recovery. Production activation remains a separate gate.",
+      "description": "Live maintenance holds pause new heavy claims while intake remains available. The production smoke job stayed queued during the hold and completed after resume. Full-host reboot validation remains open.",
       "status": "provisional",
       "dependsOn": [
         "operating-policies"
       ],
       "milestone": false,
       "step": 4
+    },
+    {
+      "id": "system-control",
+      "phase": "p2",
+      "title": "Stage 0.7 · System Control dashboard",
+      "description": "Show host and processing status in Traffic Control. Browser and isolated host checks verified administrator-only mode, drain and resume controls. Production activation remains a separate gate.",
+      "status": "provisional",
+      "dependsOn": [
+        "worker-lifecycle"
+      ],
+      "milestone": false,
+      "step": 5
     },
     {
       "id": "audio-recap-detail",

@@ -7,7 +7,7 @@ import shutil
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
-CORE=['traffic_control.py','traffic.html','traffic.js','knowledge_lifecycle.py','text_store.py','text_ingestion.py','text_web.py','text_card.html','text.html','text.js','text_markdown.js','openwebui_text_pipe.py','meeting_asr.py','meeting_dashboard.py','meeting_draft.py','meeting_flow.py','meeting_knowledge.py',
+CORE=['traffic_control.py','traffic.html','traffic.js','system_control.py','system-control.js','knowledge_lifecycle.py','text_store.py','text_ingestion.py','text_web.py','text_card.html','text.html','text.js','text_markdown.js','openwebui_text_pipe.py','meeting_asr.py','meeting_dashboard.py','meeting_draft.py','meeting_flow.py','meeting_knowledge.py',
     'meeting_notifications.py','meeting_recovery.py','meeting_report.py','meeting_review.py','meeting_revision.py',
     'meeting_speakers.py','meeting_worker.py','openwebui_meeting_pipe.py','dashboard.html','dashboard.js',
     'dashboard.css','upload.html','configure_meeting_notifications.py','inspect_meeting_run.py',
@@ -29,7 +29,7 @@ def build(output,guide="docs/NOTES-ADOPTION.md"):
     for name in CORE:
         copy(ROOT/name,Path('source')/name)
         if name.startswith(('notes','text')) or name in ['heavy_gate.py','resource_monitor.py','operating_policy.py','worker_lifecycle.py','openwebui_text_pipe.py','openwebui_notes_pipe.py',
-                'traffic_control.py','traffic.html','traffic.js','notes_library.py','knowledge_lifecycle.py','meeting_worker.py','meeting_notifications.py','meeting_dashboard.py','dashboard.html','dashboard.js','dashboard.css','requirements-notes.txt']:
+                'traffic_control.py','traffic.html','traffic.js','system_control.py','system-control.js','notes_library.py','knowledge_lifecycle.py','meeting_worker.py','meeting_notifications.py','meeting_dashboard.py','dashboard.html','dashboard.js','dashboard.css','requirements-notes.txt']:
             copy(ROOT/name,Path('payload/ai-platform/transcription/meeting-worker-2.3')/name)
     for directory in ['docs','tools','review_tests','tests','ingestion','monitoring','deploy','diarization-benchmark','notes_prototype']:
         for file in (ROOT/directory).iterdir():

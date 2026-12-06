@@ -38,7 +38,7 @@ def route(handler,worker,method):
                 public=dashboard.browser_origin(public)
             if urlsplit(origin).netloc != handler.headers.get('Host','') and origin!=public:
                 raise dashboard.AccessError(403,'Notes origin does not match this host')
-            handler.send(200,{'user':user,'csrf':dashboard.csrf_token(owner,cookie,worker.API_KEY,
+            handler.send(200,{'user':dashboard.browser_user(user),'csrf':dashboard.csrf_token(owner,cookie,worker.API_KEY,
                 origin)})
         elif suffix=='api/notes' and method=='GET':
             available=notes_models.available_mb()
