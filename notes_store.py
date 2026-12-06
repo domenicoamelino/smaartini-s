@@ -247,6 +247,10 @@ def processing(root,jid,owner):
     task=dict(row); work=folder(root,jid)/'work'/task['key']
     result={'stage':task['stage'],'status':task['status']}
     if task['status']=='queued':
+        from operating_policy import memory_wait_reason
+        if reason := memory_wait_reason(root):
+            result['message'] = reason
+            return result
         import notes_models
         import notes_ocr_pipeline as ocr
         available=notes_models.available_mb()

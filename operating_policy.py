@@ -19,6 +19,7 @@ MODES = {
 }
 LIMITS = ('min_available_mib', 'min_free_disk_mib')
 MAX_POLICY_CHARS = 4096
+MEMORY_WAIT_REASON = 'Effective memory headroom is low or unavailable'
 
 
 @dataclass(frozen=True)
@@ -89,13 +90,19 @@ def decision(root, *, report_memory=False):
         if report_memory:
             record(root, 'smartinis', memory)
         if not memory['admitted']:
-            return Decision(mode, 'protection', 'Effective memory headroom is low or unavailable')
+            return Decision(mode, 'protection', MEMORY_WAIT_REASON)
     if config.get('min_free_disk_mib'):
         from resource_monitor import disk_resources
         disk = disk_resources(root)
         if disk is None or disk['free_bytes'] < config['min_free_disk_mib'] * 1024 ** 2:
             return Decision(mode, 'protection', 'Archive storage headroom is low or unavailable')
     return Decision(mode, mode)
+
+
+def memory_wait_reason(root):
+    reason = decision(root).reason
+    if reason == MEMORY_WAIT_REASON:
+        return 'Waiting for available RAM. Your submission remains queued.'
 
 
 def set_mode(root, mode, **limits):

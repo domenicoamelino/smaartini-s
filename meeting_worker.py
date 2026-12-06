@@ -105,7 +105,10 @@ def update(jid, **values):
 
 
 def public(job):
-    return {k: job[k] for k in ("id", "created", "updated", "state", "detail", "percent", "filename", "error")}
+    result = {k: job[k] for k in ("id", "created", "updated", "state", "detail", "percent", "filename", "error")}
+    if job["state"] == "queued" and (reason := operating_policy.memory_wait_reason(ROOT)):
+        result["detail"] = reason
+    return result
 
 
 def create_session(owner, request_key, audio_language="auto", mixed_languages=False, report_language=None):
