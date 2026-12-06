@@ -202,7 +202,7 @@ def worker_step():
     with heavy_gate.worker_slot(ROOT) as acquired:
         if not acquired or STOP.is_set():
             return False
-        policy = operating_policy.decision(ROOT)
+        policy = operating_policy.decision(ROOT, report_memory=True)
         if policy.allows('audio'):
             job = heavy_gate.claim_audio(connect)
             if job is not None:

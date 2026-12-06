@@ -44,7 +44,7 @@ def step(worker):
     with worker_slot(worker.ROOT) as acquired:
         if not acquired or worker.STOP.is_set():
             return False
-        policy = operating_policy.decision(worker.ROOT)
+        policy = operating_policy.decision(worker.ROOT, report_memory=True)
         audio = None
         if policy.allows('audio'):
             with worker.connect() as db:

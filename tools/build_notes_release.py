@@ -12,8 +12,8 @@ CORE=['traffic_control.py','traffic.html','traffic.js','system_control.py','syst
     'meeting_speakers.py','meeting_worker.py','openwebui_meeting_pipe.py','dashboard.html','dashboard.js',
     'dashboard.css','upload.html','configure_meeting_notifications.py','inspect_meeting_run.py',
     'recover_meeting_job.py','submit_meeting.py','notes_document.py','notes_store.py','notes_models.py',
-    'notes_presentation.py','notes_library.py','notes_card.py','notes_upload.html','notes_dispatch.py','notes_risk.py','notes_web.py','notes_ingestion.py','heavy_gate.py','resource_monitor.py','operating_policy.py','worker_lifecycle.py',
-    'openwebui_notes_pipe.py','notes.html','notes.js','notes.css','requirements-asr.txt','requirements-notes.txt']
+    'notes_presentation.py','notes_library.py','notes_card.py','notes_upload.html','notes_dispatch.py','notes_risk.py','notes_web.py','notes_ingestion.py','heavy_gate.py','ram_admission.py','resource_monitor.py','operating_policy.py','worker_lifecycle.py',
+    'openwebui_notes_pipe.py','openwebui_ollama_guard.py','notes.html','notes.js','notes.css','requirements-asr.txt','requirements-notes.txt']
 
 
 def build(output,guide="docs/NOTES-ADOPTION.md"):
@@ -28,7 +28,7 @@ def build(output,guide="docs/NOTES-ADOPTION.md"):
         destination=output/target;destination.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,destination)
     for name in CORE:
         copy(ROOT/name,Path('source')/name)
-        if name.startswith(('notes','text')) or name in ['heavy_gate.py','resource_monitor.py','operating_policy.py','worker_lifecycle.py','openwebui_text_pipe.py','openwebui_notes_pipe.py',
+        if name.startswith(('notes','text')) or name in ['heavy_gate.py','ram_admission.py','resource_monitor.py','operating_policy.py','worker_lifecycle.py','openwebui_ollama_guard.py','openwebui_text_pipe.py','openwebui_notes_pipe.py',
                 'traffic_control.py','traffic.html','traffic.js','system_control.py','system-control.js','notes_library.py','knowledge_lifecycle.py','meeting_worker.py','meeting_notifications.py','meeting_dashboard.py','dashboard.html','dashboard.js','dashboard.css','requirements-notes.txt']:
             copy(ROOT/name,Path('payload/ai-platform/transcription/meeting-worker-2.3')/name)
     for directory in ['docs','tools','review_tests','tests','ingestion','monitoring','deploy','diarization-benchmark','notes_prototype']:
@@ -43,7 +43,7 @@ def build(output,guide="docs/NOTES-ADOPTION.md"):
         copy(ROOT/name,Path('source')/name)
     for name in ['ingest_meetings.py']:
         copy(ROOT/'ingestion'/name,Path('payload/ai-platform/ingestion')/name)
-    for name in ['knowledge_lifecycle.py','text_store.py','text_ingestion.py','notes_ingestion.py','notes_document.py','notes_presentation.py','heavy_gate.py','operating_policy.py','resource_monitor.py']:
+    for name in ['knowledge_lifecycle.py','text_store.py','text_ingestion.py','notes_ingestion.py','notes_document.py','notes_presentation.py','heavy_gate.py','ram_admission.py','operating_policy.py','resource_monitor.py']:
         copy(ROOT/name,Path('payload/ai-platform/ingestion')/name)
     guide_path=(ROOT/guide).resolve()
     if not guide_path.is_relative_to((ROOT/'docs').resolve()) or guide_path.suffix!='.md':raise ValueError('Choose a Markdown guide inside docs')

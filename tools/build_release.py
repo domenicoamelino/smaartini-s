@@ -40,7 +40,7 @@ def build(destination):
             allowed=source.suffix in ('.py','.html','.css','.js','.service','.timer','.md','.sh') or source.name in ('monitor.conf','requirements.txt')
             if source.is_file() and allowed:
                 copy(source,Path('ai-platform')/target/source.name)
-    for name in ('heavy_gate.py', 'operating_policy.py', 'resource_monitor.py'):
+    for name in ('heavy_gate.py', 'operating_policy.py', 'resource_monitor.py', 'ram_admission.py'):
         copy(ROOT/name,Path('ai-platform/ingestion')/name)
     for name in REVIEW_TESTS:copy(ROOT/'review_tests'/name,Path('ai-platform/ingestion')/name)
     for source in (ROOT/'docs').glob('*.md'):copy(source,Path('docs')/source.name)

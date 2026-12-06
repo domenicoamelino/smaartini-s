@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 import meeting_review as review
 import operating_policy
+import ram_admission
 
 VERSION='0.1.0'
 
@@ -99,6 +100,7 @@ def snapshot(worker,owner):
     visible=[{k:v for k,v in r.items() if k!='owner'} for r in rows if r['owner']==owner]
     visible.sort(key=lambda r:({'running':0,'queued':1,'needs_review':2,'cancelled':3}[r['status']],r['created']))
     return {'jobs':visible,'server_time':time.time(),'resources':resources,'slot_busy':occupied,'version':VERSION,
+            'memory_admission':ram_admission.recent(worker.ROOT),
             'operating_policy':{'configured_mode':policy.configured_mode,
                                 'effective_mode':policy.effective_mode,'reason':policy.reason}}
 

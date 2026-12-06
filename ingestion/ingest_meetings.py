@@ -403,7 +403,7 @@ def sync(client, config, state, apply=False, include_legacy=False, limit=None, b
         if not acquired:
             return _deferred(apply, 'Another protected workload owns the shared slot')
         if apply:
-            policy = decision(root)
+            policy = decision(root, report_memory=True)
             reason = policy.defer_reason('ingestion')
             if reason:
                 return _deferred(apply, reason)

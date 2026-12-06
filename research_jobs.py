@@ -340,7 +340,7 @@ def tick(root, model, knowledge, web, *, stop=None):
         if not acquired:
             waiting(root, busy_reason(heavy_root))
             return False
-        reason = operating_policy.decision(heavy_root).defer_reason('research')
+        reason = operating_policy.decision(heavy_root, report_memory=True).defer_reason('research')
         if reason:
             waiting(root, reason, policy_pause=True)
             return False

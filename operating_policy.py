@@ -70,7 +70,7 @@ def drain_requested(root):
     return True
 
 
-def decision(root):
+def decision(root, *, report_memory=False):
     try:
         config = settings(root)
     except (OSError, ValueError, RecursionError):
@@ -84,9 +84,11 @@ def decision(root):
     if mode == 'protection':
         return Decision(mode, mode)
     if config.get('min_available_mib'):
-        from resource_monitor import current_memory_headroom
-        headroom = current_memory_headroom()
-        if headroom is None or headroom < config['min_available_mib'] * 1024 ** 2:
+        from ram_admission import memory_decision, record
+        memory = memory_decision(config['min_available_mib'])
+        if report_memory:
+            record(root, 'smartinis', memory)
+        if not memory['admitted']:
             return Decision(mode, 'protection', 'Effective memory headroom is low or unavailable')
     if config.get('min_free_disk_mib'):
         from resource_monitor import disk_resources

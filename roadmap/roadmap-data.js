@@ -422,6 +422,16 @@ window.SMARTINI_ROADMAP = {
       "step": 6
     },
     {
+      "id": "shared-ram-admission",
+      "phase": "p2",
+      "title": "Shared RAM admission",
+      "description": "Check effective RAM before starting heavy work and surface SMARTINI’s and Open WebUI admission decisions in Traffic Control. Validate the Open WebUI inference route and recovery in staging before the coding-engine benchmark.",
+      "status": "provisional",
+      "dependsOn": ["phase-zero-release"],
+      "milestone": false,
+      "step": 6
+    },
+    {
       "id": "audio-recap-detail",
       "phase": "p2",
       "title": "Audio recap detail and regeneration",
