@@ -75,6 +75,38 @@ The dashboard only records wrapper runs; direct legacy importer calls bypass it.
 Before shutdown, wait for audio and ingestion work. After startup inspect both
 system and user services and verify the timer; a completed recap alone does not
 prove successful indexing or Telegram delivery.
+## Stage 0.6 drain and shutdown
+
+Run the lifecycle CLI on the Linux host as the archive owner:
+
+```bash
+python3 worker_lifecycle.py --root "$HOME/ai-platform/meetings" drain --timeout 120
+python3 worker_lifecycle.py --root "$HOME/ai-platform/meetings" status
+python3 worker_lifecycle.py --root "$HOME/ai-platform/meetings" resume
+```
+
+Drain persists a maintenance hold for new heavy work while the service continues
+serving intake and reads. It waits for the shared heavy slot and leaves the hold
+in place on timeout (exit 75). A successful drain indicates only that the heavy
+slot is idle. Stop starting uploads and wait for uploads in progress before
+restarting or powering off. Resume clears the hold and restores the configured
+policy, including any resource limits or automatic protection. The hold survives
+a worker or host restart until the operator explicitly resumes.
+
+On SIGTERM the worker closes its listener, signals cooperative processing and
+allows the processing, research and notification threads a shared 10-second
+grace period. Use the reference unit's 15-second stop timeout and `KillMode=mixed`
+when promoting the service settings, so the main process can coordinate children
+and systemd can clear lingering processes at its deadline. After exit, startup
+recovers interrupted Audio and Notes work and resumes pending recap checkpoints.
+An interrupted upload returns to the choose-file state. In-flight research
+requires explicit resubmission when its external outcome is uncertain.
+Uncertain notification delivery remains recorded for review.
+
+For planned maintenance, drain first. The ordinary systemd stop and OS shutdown
+commands are still used for the actual service or host stop. The lifecycle CLI
+does not stop services or change the ingestion timer.
+
 ## Stage 0.5 operating policies
 
 Run the policy command as the archive owner. Use the root shared by the meeting

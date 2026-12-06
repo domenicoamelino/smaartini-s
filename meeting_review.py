@@ -532,6 +532,10 @@ def process_next(root, generate):
             c.execute('INSERT OR IGNORE INTO notices VALUES (?,?,?,?,?,?)',
                       (f"revision:{task['id']}:{number}", meeting['owner'], task['id'],
                        f'Recap r{number} ready for review', 'pending', time.time()))
+    except InterruptedError:
+        with connection(root) as c:
+            c.execute("UPDATE tasks SET status='queued' WHERE key=?", (task['key'],))
+            _finish_attempt(c, task, attempt, 'interrupted')
     except resources.ResourceWait as exc:
         retry_at = time.time() + 60
         with connection(root) as c:

@@ -321,7 +321,7 @@ class NoEvidence(ValueError):
 
 
 
-def tick(root, model, knowledge, web):
+def tick(root, model, knowledge, web, *, stop=None):
     heavy_root = os.environ.get('RESEARCH_HEAVY_ROOT', root)
     reason = operating_policy.decision(heavy_root).defer_reason('research')
     now = time.time()
@@ -350,6 +350,8 @@ def tick(root, model, knowledge, web):
             waiting(root,'Waiting for memory: less than 8 GiB is available'); return False
         with closing(connect(root)) as db, db:
             db.execute('BEGIN IMMEDIATE')
+            if stop is not None and stop.is_set():
+                return False
             row = db.execute("SELECT * FROM research_jobs WHERE status='queued' ORDER BY created LIMIT 1").fetchone()
             if not row: return False
             if time.time()-row['ready_at'] > 1800:

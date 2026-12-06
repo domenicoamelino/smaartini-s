@@ -9,6 +9,7 @@ import tempfile
 
 
 POLICY_FILE = '.smartinis-operating-policy.json'
+DRAIN_FILE = '.smartinis-drain'
 MODES = {
     'normal': frozenset({'audio', 'meeting-recap', 'notes', 'research', 'ingestion', 'coding'}),
     'audio': frozenset({'audio', 'meeting-recap'}),
@@ -61,12 +62,25 @@ def settings(root):
     return value
 
 
+def drain_requested(root):
+    try:
+        (Path(root) / DRAIN_FILE).lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def decision(root):
     try:
         config = settings(root)
     except (OSError, ValueError, RecursionError):
         return Decision('unknown', 'protection', 'Operating policy is invalid or unreadable')
     mode = config['mode']
+    try:
+        if drain_requested(root):
+            return Decision(mode, 'protection', 'Heavy work paused for maintenance')
+    except OSError:
+        return Decision(mode, 'protection', 'Maintenance status is unreadable')
     if mode == 'protection':
         return Decision(mode, mode)
     if config.get('min_available_mib'):

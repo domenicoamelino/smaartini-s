@@ -173,7 +173,7 @@ def start(root, stop):
     def loop():
         while not stop.is_set():
             try:
-                jobs.tick(root,model,Knowledge(root),ConfiguredWeb())
+                jobs.tick(root,model,Knowledge(root),ConfiguredWeb(),stop=stop)
             except Exception: pass  # Polling survives transient SQLite/lock availability.
             stop.wait(2)
     thread=threading.Thread(target=loop,name='bounded-research',daemon=True)

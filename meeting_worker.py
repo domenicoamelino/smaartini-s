@@ -21,6 +21,7 @@ import uuid
 
 import heavy_gate
 import operating_policy
+from worker_lifecycle import wait_for_threads
 import meeting_report as report
 import meeting_knowledge as knowledge
 import meeting_speakers as speakers
@@ -445,35 +446,53 @@ def main():
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     os.umask(0o077)
-    init()
-    # One service instance only; prevents duplicate model workers on the same DB.
+    ROOT.mkdir(parents=True, exist_ok=True)
+    # Take ownership before migration or recovery can change another worker's state.
     import fcntl
-    lock = (ROOT / "worker.lock").open("w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise SystemExit("Another meeting worker already owns this archive")
-    recover()
-    server = ThreadingHTTPServer((os.environ.get("MEETING_BIND", "127.0.0.1"), int(os.environ.get("MEETING_PORT", "8765"))), Handler)
+    with (ROOT / "worker.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit("Another meeting worker already owns this archive")
+        init()
+        recover()
+        serve()
+
+
+def serve():
+    address = os.environ.get("MEETING_BIND", "127.0.0.1"), int(os.environ.get("MEETING_PORT", "8765"))
+    server = ThreadingHTTPServer(address, Handler)
     server.daemon_threads = True
-    server.worker_thread = threading.Thread(target=worker, daemon=True)
-    server.worker_thread.start()
-    if os.environ.get('SMARTINIS_RESEARCH_ENABLED')=='1':
-        import research_runtime
-        server.research_thread = research_runtime.start(ROOT, STOP)
-    threading.Thread(target=notifications.loop, args=(ROOT, STOP), daemon=True).start()
+    threads = []
+
     def stop(*_):
-        STOP.set()
-        threading.Thread(target=server.shutdown, daemon=True).start()
+        if not STOP.is_set():
+            STOP.set()
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     try:
+        server.worker_thread = threading.Thread(target=worker, name='meeting-work', daemon=True)
+        server.worker_thread.start()
+        threads.append(server.worker_thread)
+        if os.environ.get('SMARTINIS_RESEARCH_ENABLED') == '1':
+            import research_runtime
+            server.research_thread = research_runtime.start(ROOT, STOP)
+            threads.append(server.research_thread)
+        notifier = threading.Thread(target=notifications.loop, args=(ROOT, STOP),
+                                    name='meeting-notifications', daemon=True)
+        notifier.start()
+        threads.append(notifier)
         print(f"Meeting worker on {server.server_address}; archive {ROOT}", flush=True)
         server.serve_forever()
     finally:
         STOP.set()
         server.server_close()
-        # A shutdown interrupts any in-flight model work. Restart requeues that job.
+        remaining = wait_for_threads(threads)
+        if remaining:
+            print('Shutdown grace period elapsed; remaining work will use restart recovery:',
+                  ', '.join(remaining), flush=True)
 
 
 if __name__ == "__main__":

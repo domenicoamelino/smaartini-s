@@ -365,7 +365,7 @@ window.SMARTINI_ROADMAP = {
       "id": "recap-queue-recovery",
       "phase": "p2",
       "title": "Stage 0.4 · Durable recap recovery",
-      "description": "Track recap attempts and resource deferrals in SQLite. Reuse an already generated result after interruption and publish the draft and notification atomically. Production activation remains a separate gate.",
+      "description": "Live SQLite tracking covers recap attempts and resource deferrals. Isolated crash recovery reused a saved result. A production smoke job published one draft and notification and cleared its temporary checkpoint.",
       "status": "provisional",
       "dependsOn": [
         "heavy-dispatch"
@@ -377,13 +377,25 @@ window.SMARTINI_ROADMAP = {
       "id": "operating-policies",
       "phase": "p2",
       "title": "Stage 0.5 · Operating policies",
-      "description": "Set archive-wide rules for new heavy claims while keeping intake available. Isolated host checks cover mode changes, deferrals and resource protection. Production activation remains a separate gate.",
+      "description": "Live archive-wide rules govern new heavy claims while intake remains available. Normal mode and durable recap publication were verified in production. Mode switching and resource protection passed isolated host checks.",
       "status": "provisional",
       "dependsOn": [
         "recap-queue-recovery"
       ],
       "milestone": false,
       "step": 3
+    },
+    {
+      "id": "worker-lifecycle",
+      "phase": "p2",
+      "title": "Stage 0.6 · Graceful drain and shutdown",
+      "description": "Pause new heavy claims during maintenance and give in-flight work a bounded shutdown window. An isolated signal and restart check verified durable queue recovery. Production activation remains a separate gate.",
+      "status": "provisional",
+      "dependsOn": [
+        "operating-policies"
+      ],
+      "milestone": false,
+      "step": 4
     },
     {
       "id": "audio-recap-detail",
