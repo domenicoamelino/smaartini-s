@@ -29,6 +29,8 @@ jobs:
         run: ruff check --no-cache --select E9,F63,F7,F82 .
       - name: JavaScript syntax across tracked source files
         run: git ls-files -z '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n1 node --check
+      - name: Generated dashboard assets match their sources
+        run: python tools/build_dashboard_assets.py --check
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10

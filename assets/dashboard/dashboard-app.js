@@ -85,8 +85,22 @@ function renderText(target,text) {
   try { renderMarkdownTokens(target,marked.lexer(recapDisplaySource(text),{gfm:true,breaks:false})); }
   catch(_) { target.append(element('p',String(text))); }
 }
+function confirmKnowledge(message, action) {
+  return new Promise(resolve=>{
+    const dialog=element('dialog',undefined,'knowledge-confirm'), title=element('h2',action==='remove'?'Remove from Knowledge?':'Restore to Knowledge?'), description=element('p',message), actions=element('div',undefined,'knowledge-actions'), cancel=element('button','Cancel','secondary'), confirm=element('button',action==='remove'?'Remove from Knowledge':'Restore to Knowledge',action==='remove'?'danger':'');
+    title.id='knowledge-confirm-title';description.id='knowledge-confirm-description';dialog.setAttribute('aria-labelledby',title.id);dialog.setAttribute('aria-describedby',description.id);
+    const finish=value=>{dialog.close();dialog.remove();resolve(value);};cancel.onclick=()=>finish(false);confirm.onclick=()=>finish(true);dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
+    actions.append(cancel,confirm);dialog.append(title,description,actions);document.body.append(dialog);dialog.showModal();cancel.focus();
+  });
+}
+async function changeKnowledge(meeting, action) {
+  const message=action==='remove'?'Remove “'+meeting.title+'” from Knowledge at the next scheduled ingestion? It may still appear in answers until removal is confirmed. The source and revisions stay here. Later edits will not restore it.':'Restore the currently approved revision '+rev(meeting.approved_revision)+' of “'+meeting.title+'” to Knowledge at the next scheduled ingestion? Open the record first if you need to review it.';
+  if(!await confirmKnowledge(message,action))return;
+  try { const result=await api('knowledge/'+meeting.kind+'/'+meeting.id,{action,revision:meeting.approved_revision,generation:meeting.knowledge_generation,acknowledge:true});notice(result.message);await loadList(); }
+  catch(error){notice(error.message,true);}
+}
 async function loadList() {
-  const query = new URLSearchParams({offset, limit, q: $('search').value, status: $('filter').value});
+  const query = new URLSearchParams({offset, limit, q: $('search').value, status: $('filter').value, kind: $('kind-filter').value});
   const data = await api('meetings?' + query);
   pageTotal = data.total;
   for (const key of ['total', 'processing', 'review', 'indexed']) $('count-' + key).textContent = data.counts[key];
@@ -97,17 +111,26 @@ async function loadList() {
   $('rows').replaceChildren();
   for (const meeting of data.meetings) {
     const row = element('tr'), title = element('td');
-    const open = element('button', meeting.title, 'meeting-link'); open.addEventListener('click', () => navigate(meeting.id));
-    title.append(open, element('small', meeting.meeting_date || 'Date not provided'), element('small', meeting.id)); row.append(title);
+    const open = element('button', meeting.title, 'meeting-link'); open.addEventListener('click', () => openRecord(meeting));
+    title.append(open, element('small',meeting.kind==='text'?'Text':meeting.kind==='notes'?'Handwritten Notes':'Audio meeting'), element('small', meeting.meeting_date || 'Date not provided'), element('small', meeting.id)); row.append(title);
     const state = element('td'); state.append(badge(meeting.status)); row.append(state);
     for (const number of [meeting.revision, meeting.approved_revision, meeting.indexed_revision]) row.append(element('td', rev(number)));
-    const action = element('td'), button = element('button', meeting.state === 'completed' ? 'Open' : 'Status', 'secondary');
-    button.addEventListener('click', () => navigate(meeting.id)); action.append(button); row.append(action); $('rows').append(row);
+    const action = element('td'), button = element('button', ['notes','text'].includes(meeting.kind)||meeting.state === 'completed' ? 'Open' : 'Status', 'secondary');
+    button.addEventListener('click', () => openRecord(meeting)); const actions=element('div',undefined,'knowledge-actions');action.append(actions);actions.append(button);
+    if(meeting.knowledge_source){
+      const withdrawn=meeting.knowledge_status==='removed', pending=meeting.knowledge_status==='pending';
+      const manage=element('button',withdrawn?'Restore to Knowledge':pending?'Removal queued':'Remove from Knowledge',withdrawn?'secondary':'danger');
+      manage.disabled=pending || (withdrawn&&!meeting.approved_revision);manage.addEventListener('click',()=>changeKnowledge(meeting,withdrawn?'restore':'remove'));actions.append(manage);
+      if(withdrawn&&!meeting.approved_revision)manage.title='Review and approve a revision before restoring it';
+    }
+    row.append(action); $('rows').append(row);
   }
   $('empty').hidden = data.meetings.length > 0; $('result-count').textContent = data.total + ' found';
-  $('page').textContent = data.total ? `${offset + 1}–${offset + data.meetings.length} of ${data.total}` : '0 meetings';
+  $('page').textContent = data.total ? `${offset + 1}–${offset + data.meetings.length} of ${data.total}` : '0 recaps';
   $('previous').disabled = offset === 0; $('next').disabled = offset + limit >= data.total;
 }
+function openRecord(item){if(['notes','text'].includes(item.kind)){location.href=base+'?view='+item.kind+'#'+encodeURIComponent(item.id);}else navigate(item.id);}
+$('kind-filter').addEventListener('change',()=>{offset=0;loadList().catch(error=>notice(error.message,true));});
 function draft() {
   const mapping = {};
   for (const input of $('speakers').querySelectorAll('input')) if (input.value.trim()) mapping[input.dataset.label] = input.value.trim();
@@ -129,6 +152,7 @@ function updateButtons() {
 async function openMeeting(id) {
   const data = await api('meetings/' + id);
   if (location.hash.slice(1).toLowerCase() !== id) return;
+  if (selected?.meeting?.id !== data.meeting.id) $('recap-instructions').value='';
   selected = data;
   $('listing').hidden = true; $('meeting').hidden = false;
   const item = data.meeting;
@@ -143,6 +167,7 @@ async function openMeeting(id) {
   $('edit-title').hidden = !data.review;
   if (!data.review) { original = ''; return; }
   const value = data.review;
+  $('recap-detail').value = value.pending_detail_level || value.detail_level || 'short';
   $('recap').value = value.report; renderText($('recap-preview'), value.report);
   $('recap-label').hidden = true; $('recap-preview').hidden = false; $('toggle-edit').textContent = 'Edit recap';
   $('title').value = value.metadata.meeting_title || ''; $('date').value = value.metadata.meeting_date || '';
@@ -357,6 +382,8 @@ function transcriptButtons() {
   const locked = busy || !!selected?.review?.pending;
   $('save-transcript').disabled = locked || !transcriptDirty() || recapDirty();
   $('generate-recap').disabled = locked || !$('confirm-transcript').checked || recapDirty();
+  $('regenerate-recap').disabled=locked || dirty() || !selected?.review?.transcript_reviewed;
+  $('recap-detail').disabled=locked; $('recap-instructions').disabled=locked;
   $('retry-recap').hidden = !selected?.meeting?.review_error;
   $('retry-recap').disabled = locked || dirty();
   for (const input of $('turns').querySelectorAll('input,textarea,button')) input.disabled = locked;
@@ -423,14 +450,16 @@ async function saveTranscript(action) {
   if (value) { const match = /^(\d+):([0-5]\d)$/.exec(value); if (!match) { notice('Enter the meeting end as minutes:seconds, for example 18:30.',true); return; } end = Number(match[1])*60+Number(match[2]); }
   if (editedTurns.size > 500) { notice('Save up to 500 edited paragraphs at once.',true); return; }
   busy = true; updateButtons();
-  try { const id = selected.meeting.id; const data = await api('meetings/'+id, {action,revision:selected.review.revision,blocks:Object.fromEntries(editedTurns),meeting_end_seconds:end,confirm_review:$('confirm-transcript').checked});
+  try { const id = selected.meeting.id; const data = await api('meetings/'+id, {action,revision:selected.review.revision,blocks:Object.fromEntries(editedTurns),meeting_end_seconds:end,confirm_review:$('confirm-transcript').checked,detail_level:$('recap-detail').value,ai_instructions:$('recap-instructions').value});
+    if (action === 'regenerate' || action === 'transcript-confirm') $('recap-instructions').value='';
     original=''; await openMeeting(id); notice(data.message);
   } catch(error) { notice(error.message + ' Your unsaved edits remain here.',true); }
   finally { busy=false;updateButtons(); }
 }
 $('save-transcript').addEventListener('click',()=>saveTranscript('transcript-save'));
 $('generate-recap').addEventListener('click',()=>saveTranscript('transcript-confirm'));
-$('retry-recap').addEventListener('click',()=>saveTranscript('retry'));
+$('regenerate-recap').addEventListener('click',()=>saveTranscript('regenerate'));
+$('retry-recap').addEventListener('click',()=>{if ($('recap-instructions').value.trim()) {notice('Retry uses the saved settings. Choose Regenerate to apply your new instructions.',true);return;}saveTranscript('retry');});
 for (const id of ['meeting-end','confirm-transcript']) $(id).addEventListener('input',updateButtons);
 for (const id of ['turn-search','warnings-only']) $(id).addEventListener('input',renderTurns);
 start();

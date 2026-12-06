@@ -18,7 +18,8 @@ class ReleaseTests(unittest.TestCase):
                 'docs/USAGE-FLOW.md','assets/brand/logo.png','deploy/deploy_review_flow.py','deploy/rollback_review_flow.py',
                 'assets/openwebui/smartinis-ui.css','assets/openwebui/smartinis-ui.js','assets/openwebui/preview.html',
                 'tools/preview_webui_theme.py','deploy/openwebui/apply.py','deploy/openwebui/proxy-html.conf','deploy/openwebui/proxy-locations.conf']
-            files += ['review_tests/'+name for name in builder.REVIEW_TESTS]
+            helpers = ('heavy_gate.py', 'operating_policy.py', 'resource_monitor.py')
+            files += list(helpers) + ['review_tests/'+name for name in builder.REVIEW_TESTS]
             for name in files:
                 p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('public source fixture')
             for name in ['worker.env','monitoring/monitor.json','monitoring/telegram-token.txt','ingestion/api-key.txt','ingestion/state.json','ingestion/audio.mp3','data/private.py','assets/openwebui/private.env','deploy/openwebui/private.key']:
@@ -34,6 +35,9 @@ class ReleaseTests(unittest.TestCase):
                     'release/assets/openwebui/preview.html','release/tools/preview_webui_theme.py',
                     'release/deploy/openwebui/apply.py','release/deploy/openwebui/proxy-html.conf','release/deploy/openwebui/proxy-locations.conf']:
                     self.assertIn(name,names)
+                for helper in helpers:
+                    self.assertEqual(z.read('release/ai-platform/ingestion/'+helper),
+                                     z.read('release/ai-platform/transcription/meeting-worker-2.3/'+helper))
                 for name in names:self.assertNotIn(b'PRIVATE_RUNTIME_SENTINEL',z.read(name))
 
 if __name__=='__main__':unittest.main()

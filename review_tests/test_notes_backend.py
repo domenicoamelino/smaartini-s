@@ -206,7 +206,7 @@ class NotesBackend(unittest.TestCase):
                 with db:yield db
             finally:db.close()
         with connection() as db:db.execute('CREATE TABLE jobs(id TEXT,created REAL,state TEXT)')
-        worker=SimpleNamespace(ROOT=self.root,connect=connection)
+        worker=SimpleNamespace(ROOT=self.root,connect=connection,STOP=threading.Event())
         with patch('notes_models.available_mb',return_value=100):
             self.assertFalse(notes_dispatch.step(worker))
         self.assertEqual(notes.view(self.root,self.jid,'alice')['job']['state'],'extract-queued')

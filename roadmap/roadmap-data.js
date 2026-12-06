@@ -401,13 +401,25 @@ window.SMARTINI_ROADMAP = {
       "id": "system-control",
       "phase": "p2",
       "title": "Stage 0.7 · System Control dashboard",
-      "description": "Show host and processing status in Traffic Control. Browser and isolated host checks verified administrator-only mode, drain and resume controls. Production activation remains a separate gate.",
+      "description": "Live Traffic Control shows host and worker status and supports administrator-only mode, drain and resume controls. A signed-in production administrator verified the panel and live readings.",
       "status": "provisional",
       "dependsOn": [
         "worker-lifecycle"
       ],
       "milestone": false,
       "step": 5
+    },
+    {
+      "id": "phase-zero-release",
+      "phase": "p2",
+      "title": "Stage 0.8 · Validation and release",
+      "description": "Verify deployed components, reproducible dashboard assets, recovery fixtures and release packages. Full offline checks passed on the target host. Hosted CI and remaining operational validation are pending.",
+      "status": "provisional",
+      "dependsOn": [
+        "system-control"
+      ],
+      "milestone": true,
+      "step": 6
     },
     {
       "id": "audio-recap-detail",
