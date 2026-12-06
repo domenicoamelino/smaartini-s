@@ -75,3 +75,18 @@ The dashboard only records wrapper runs; direct legacy importer calls bypass it.
 Before shutdown, wait for audio and ingestion work. After startup inspect both
 system and user services and verify the timer; a completed recap alone does not
 prove successful indexing or Telegram delivery.
+## Stage 0.2 resource snapshot
+
+From the reviewed source directory on the Linux host, run the private operator command:
+
+```bash
+python3 resource_monitor.py --path "$HOME/ai-platform"
+```
+
+Use the filesystem that holds SMARTINI’s data. Add `--pid PID` for each process whose RSS you need. The command displays only the selected process IDs and memory readings. `--no-ollama` skips HTTP. Otherwise the command reads only the loopback version and residency endpoints, with `--ollama-port` available when the local port differs.
+
+The JSON includes an observation timestamp and collection duration. Each invocation collects a fresh snapshot. Consumers retaining a snapshot should check its age before using it. Missing readings are `null`. An empty resident-model list means Ollama answered successfully and had no models loaded. CPU busy is a short host-wide sample that excludes I/O wait. Linux pressure fields contain ten-second stall percentages. GPU memory counters describe overlapping capacity on integrated graphics and are separate from calculated RAM headroom.
+
+Effective RAM is scoped to the collector and its visible cgroup v2 ancestors. Run in the relevant Linux scope when checking a constrained collector. Headroom conservatively considers current usage against each finite ancestor limit and host available memory. It does not estimate reclaimable cgroup cache. The CPU quota and affinity are reported separately. Process RSS is a point reading and may overlap across processes.
+
+The operator command collects data on demand. Stage 0.2 adds no background process, workload admission, queue writes or changes to Ollama residency. A smoke run uses existing model metadata only. Validate fixture coverage with `python3 -m unittest discover -s review_tests -p test_resource_monitor.py`.

@@ -338,6 +338,18 @@ window.SMARTINI_ROADMAP = {
       "step": null
     },
     {
+      "id": "resource-monitor",
+      "phase": "p2",
+      "title": "Stage 0.2 · Read-only resource monitoring",
+      "description": "A read-only operator command reports hardware capacity, pressure and model residency. Both memory profiles and missing telemetry are covered by fixtures. A one-off host check verified native capacity readings. Deployment and acceptance are pending.",
+      "status": "provisional",
+      "dependsOn": [
+        "traffic"
+      ],
+      "milestone": false,
+      "step": 0
+    },
+    {
       "id": "audio-recap-detail",
       "phase": "p2",
       "title": "Audio recap detail and regeneration",
