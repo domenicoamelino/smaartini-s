@@ -112,6 +112,13 @@ def effective_memory(host_value, cgroup, field):
     return min(host_value, value) if value is not None else host_value
 
 
+def current_memory_headroom(proc=Path('/proc'), cgroups=CGROUP_ROOT):
+    """Read admission headroom without sampling CPU or querying Ollama."""
+    host_available = proc_bytes(read_text(proc / 'meminfo'), 'MemAvailable')
+    return effective_memory(host_available, cgroup_resources(proc, cgroups, 'self'),
+                            'memory_headroom_bytes')
+
+
 def gpu_resources(drm):
     devices = []
     for card in sorted(drm.glob('card[0-9]*')):

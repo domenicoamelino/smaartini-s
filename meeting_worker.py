@@ -19,6 +19,7 @@ import time
 from urllib.parse import unquote, urlsplit
 import uuid
 
+import heavy_gate
 import meeting_report as report
 import meeting_knowledge as knowledge
 import meeting_speakers as speakers
@@ -192,21 +193,23 @@ def process(job):
         report.log = old_log
 
 
+def worker_step():
+    if _notes_enabled():
+        import notes_dispatch
+        return notes_dispatch.step(__import__(__name__))
+    with heavy_gate.worker_slot(ROOT) as acquired:
+        if not acquired or STOP.is_set():
+            return False
+        job = heavy_gate.claim_audio(connect)
+        if job is not None:
+            process(job)
+            return True
+        return review.process_next(ROOT, revisions.generate)
+
+
 def worker():
     while not STOP.wait(1):
-        if _notes_enabled():
-            import notes_dispatch
-            notes_dispatch.step(__import__(__name__))
-            continue
-        with connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            row = c.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY created LIMIT 1").fetchone()
-            if row:
-                c.execute("UPDATE jobs SET state='transcribing',updated=? WHERE id=?", (time.time(), row["id"]))
-        if row:
-            process(dict(row))
-        else:
-            review.process_next(ROOT, revisions.generate)
+        worker_step()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -434,6 +437,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     if len(API_KEY) < 32:
         raise SystemExit("Set MEETING_API_KEY to a random secret of at least 32 characters")
+    try:
+        heavy_gate.worker_memory_floor()
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     os.umask(0o077)
     init()
     # One service instance only; prevents duplicate model workers on the same DB.

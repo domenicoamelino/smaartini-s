@@ -75,6 +75,21 @@ The dashboard only records wrapper runs; direct legacy importer calls bypass it.
 Before shutdown, wait for audio and ingestion work. After startup inspect both
 system and user services and verify the timer; a completed recap alone does not
 prove successful indexing or Telegram delivery.
+## Stage 0.3 heavy-work claims
+
+The worker holds the archive's existing heavy lock across the queue claim and
+processing. Audio, recap and Notes share this lock with scheduled ingestion and
+private research when those processes use the same archive. The worker keeps
+its current processing order and SQLite state. After a worker crash, normal
+startup recovery can requeue an interrupted claim and reuse any supported caches.
+
+`SMARTINIS_MIN_HEAVY_HEADROOM_MIB` is an optional additional floor for new Audio,
+recap and Notes claims. With a floor configured, a low or unavailable effective
+RAM reading leaves the job queued. Existing task-specific checks remain in
+effect. This floor uses the worker's visible cgroup, does not reserve memory for
+Ollama, and does not check independently submitted Ollama requests. Choose and
+validate a floor before enabling it in the running deployment.
+
 ## Stage 0.2 resource snapshot
 
 From the reviewed source directory on the Linux host, run the private operator command:

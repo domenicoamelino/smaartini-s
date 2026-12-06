@@ -180,8 +180,8 @@ class Integration(unittest.TestCase):
                 with db:yield db
             finally:db.close()
         with connect() as db:
-            db.execute('CREATE TABLE jobs(id TEXT,created REAL,state TEXT)')
-            db.execute("INSERT INTO jobs VALUES ('audio',1,'queued')")
+            db.execute('CREATE TABLE jobs(id TEXT,created REAL,state TEXT,updated REAL)')
+            db.execute("INSERT INTO jobs (id,created,state) VALUES ('audio',1,'queued')")
         entered=threading.Event();release=threading.Event();order=[]
         def audio(job):
             order.append('audio');entered.set();release.wait(2)

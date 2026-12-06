@@ -1,6 +1,6 @@
 """Enabled Notes uses the existing single worker, oldest ready heavy stage first."""
 import os
-from heavy_gate import slot
+from heavy_gate import claim_audio, worker_slot
 import meeting_review as review
 import notes_store as notes
 import notes_models
@@ -40,8 +40,8 @@ def choose(audio, recap, note):
 
 
 def step(worker):
-    with slot(worker.ROOT) as acquired:
-        if not acquired:
+    with worker_slot(worker.ROOT) as acquired:
+        if not acquired or worker.STOP.is_set():
             return False
         with worker.connect() as db:
             audio=db.execute("SELECT min(created) FROM jobs WHERE state='queued'").fetchone()[0]
@@ -59,13 +59,10 @@ def step(worker):
             # No model is loaded and no task is claimed; the durable queue remains intact.
             return False
         if kind=='audio':
-            with worker.connect() as db:
-                db.execute('BEGIN IMMEDIATE')
-                job=db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY created,id LIMIT 1").fetchone()
-                if not job:
-                    return False
-                db.execute("UPDATE jobs SET state='transcribing' WHERE id=? AND state='queued'",(job['id'],))
-            worker.process(dict(job))
+            job = claim_audio(worker.connect)
+            if job is None:
+                return False
+            worker.process(job)
             return True
         if kind=='meeting-recap':
             return review.process_next(worker.ROOT,worker.revisions.generate)
