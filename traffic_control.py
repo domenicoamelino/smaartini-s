@@ -113,6 +113,7 @@ def cancel(worker,owner,kind,key):
         if row['status']!='queued':raise ValueError('This job has already started or finished. Running jobs cannot be cancelled.')
         db.execute('UPDATE '+table+" SET status='cancelled' WHERE key=? AND status='queued'",(key,))
         if kind=='meeting-recap':
+            db.execute('DELETE FROM recap_checkpoints WHERE task_key=?', (key,))
             job=db.execute('SELECT * FROM meetings WHERE id=?',(row['id'],)).fetchone()
             if job['pending']==key:
                 db.execute('UPDATE meetings SET pending=NULL,error=NULL WHERE id=?',(row['id'],))

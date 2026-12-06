@@ -75,6 +75,17 @@ The dashboard only records wrapper runs; direct legacy importer calls bypass it.
 Before shutdown, wait for audio and ingestion work. After startup inspect both
 system and user services and verify the timer; a completed recap alone does not
 prove successful indexing or Telegram delivery.
+## Stage 0.4 recap queue recovery
+
+The existing recap queue records each claim and outcome in SQLite. A memory deferral
+stores its retry time with the attempt. The review response exposes recent queue
+attempts separately from generation diagnostics. After an interrupted worker starts
+again, pending recap work is requeued. If a valid result had already been checkpointed,
+the worker can publish it without invoking the model again. Draft publication, completion
+and notification enqueue share a transaction. The draft still needs explicit user
+approval before knowledge ingestion. Existing model-stage caches handle interruptions
+before the final result checkpoint.
+
 ## Stage 0.3 heavy-work claims
 
 The worker holds the archive's existing heavy lock across the queue claim and

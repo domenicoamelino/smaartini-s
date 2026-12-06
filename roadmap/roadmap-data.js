@@ -353,13 +353,25 @@ window.SMARTINI_ROADMAP = {
       "id": "heavy-dispatch",
       "phase": "p2",
       "title": "Stage 0.3 · Heavy-work claims",
-      "description": "The meeting worker shares the heavy slot with or without Notes. Synthetic Linux and Windows checks cover resource deferral, intake during heavy work and interrupted SQLite claim recovery. Activation is pending.",
+      "description": "The meeting worker shares the heavy slot with or without Notes. Synthetic checks cover resource deferral and interrupted SQLite claim recovery. Live activation passed a synthetic upload-to-draft-recap run. The optional RAM floor remains unset.",
       "status": "provisional",
       "dependsOn": [
         "resource-monitor"
       ],
       "milestone": false,
       "step": 1
+    },
+    {
+      "id": "recap-queue-recovery",
+      "phase": "p2",
+      "title": "Stage 0.4 · Durable recap recovery",
+      "description": "Track recap attempts and resource deferrals in SQLite. Reuse an already generated result after interruption and publish the draft and notification atomically. Production activation remains a separate gate.",
+      "status": "provisional",
+      "dependsOn": [
+        "heavy-dispatch"
+      ],
+      "milestone": false,
+      "step": 2
     },
     {
       "id": "audio-recap-detail",

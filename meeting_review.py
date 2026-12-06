@@ -1,5 +1,5 @@
 """Durable, owner-scoped human review. Approval binds an immutable revision/hash."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import datetime as dt
 import difflib
 import hashlib
@@ -50,6 +50,12 @@ def init(root):
           key TEXT PRIMARY KEY, id TEXT NOT NULL, base INTEGER NOT NULL,
           request_key TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL,
           created REAL NOT NULL, UNIQUE(id,request_key));
+        CREATE TABLE IF NOT EXISTS recap_attempts (
+          task_key TEXT NOT NULL, attempt INTEGER NOT NULL, status TEXT NOT NULL,
+          started_at REAL NOT NULL, finished_at REAL, retry_at REAL,
+          PRIMARY KEY(task_key,attempt));
+        CREATE TABLE IF NOT EXISTS recap_checkpoints (
+          task_key TEXT PRIMARY KEY, payload_sha256 TEXT NOT NULL, content TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS notices (
           key TEXT PRIMARY KEY, owner TEXT NOT NULL, id TEXT NOT NULL,
           text TEXT NOT NULL, status TEXT NOT NULL, updated REAL NOT NULL);
@@ -58,6 +64,8 @@ def init(root):
 
 def recover(root):
     with connection(root) as c:
+        c.execute("UPDATE recap_attempts SET status='interrupted',finished_at=? WHERE status='running'",
+                  (time.time(),))
         c.execute("UPDATE tasks SET status='queued' WHERE status='running'")
         # Ambiguous delivery must not be blindly resent after a crash.
         c.execute("UPDATE notices SET status='uncertain' WHERE status='sending'")
@@ -205,6 +213,11 @@ def view(root, jid, owner):
         metadata = json.loads((directory/'meeting_metadata.json').read_text(encoding='utf-8'))
         tasks=[dict(row) for row in c.execute('SELECT key,base,status,created FROM tasks WHERE id=? ORDER BY created DESC LIMIT 10',(jid,))]
         attempts=[info for task in tasks if (info:=recovery.attempt(meeting['folder'],task))]
+        queue_attempts = [dict(row) for row in c.execute("""
+            SELECT a.task_key,a.attempt,a.status,a.started_at,a.finished_at,a.retry_at
+            FROM recap_attempts a JOIN tasks t ON t.key=a.task_key
+            WHERE t.id=? ORDER BY a.started_at DESC,a.task_key,a.attempt DESC LIMIT 20
+            """, (jid,))]
         pending_task=c.execute('SELECT payload FROM tasks WHERE key=? AND id=?',(meeting['pending'],jid)).fetchone() if meeting['pending'] else None
         pending_detail=json.loads(pending_task['payload']).get('detail_level','short') if pending_task else None
         # Recovery is source-bound: never splice an old attempt into a newer
@@ -220,6 +233,7 @@ def view(root, jid, owner):
                 'pending_detail_level':pending_detail,
                 'document_blocks':flow.document_blocks(transcript),
                 'generation_attempts':[{k:v for k,v in item.items() if k!='notes'} for item in attempts],
+                'queue_attempts':queue_attempts,
                 'recovered_draft':recovery.recovery_text(current_attempt),
                 'metadata': metadata,
                 'speaker_mapping': payload['speaker_mapping'], 'feedback': payload['feedback'],
@@ -431,9 +445,21 @@ def act(root, jid, owner, obj):
 
 def _next_ready(c, now):
     # Sort only small queue metadata; do not load every transcript payload.
-    for row in c.execute("SELECT t.key,t.created,m.folder FROM tasks t JOIN meetings m ON m.id=t.id WHERE t.status='queued' ORDER BY t.created,t.key"):
-        waiting=recovery.read(Path(row['folder'])/'review-work'/row['key']/'resource-wait.json') or {}
-        if not waiting.get('waiting') or waiting.get('retry_after',0)<=now:return row
+    for row in c.execute("""
+        SELECT t.key,t.created,m.folder,a.attempt,a.retry_at
+        FROM tasks t JOIN meetings m ON m.id=t.id
+        LEFT JOIN recap_attempts a ON a.task_key=t.key AND a.attempt=(
+            SELECT max(attempt) FROM recap_attempts WHERE task_key=t.key)
+        WHERE t.status='queued' ORDER BY t.created,t.key
+        """):
+        if row['attempt'] is not None:
+            if row['retry_at'] is None or row['retry_at'] <= now:
+                return row
+            continue
+        # Older installations put memory deferrals in the work directory.
+        waiting = recovery.read(Path(row['folder'])/'review-work'/row['key']/'resource-wait.json') or {}
+        if not waiting.get('waiting') or waiting.get('retry_after', 0) <= now:
+            return row
     return None
 
 
@@ -443,29 +469,56 @@ def oldest_ready(root):
         return row['created'] if row else None
 
 
+def _finish_attempt(c, task, attempt, status, retry_at=None):
+    c.execute("""
+        UPDATE recap_attempts SET status=?,finished_at=?,retry_at=?
+        WHERE task_key=? AND attempt=? AND status='running'
+        """, (status, time.time(), retry_at, task['key'], attempt))
+
+
+def _checkpointed_recap(root, task, meeting, payload, work, generate):
+    fingerprint = digest(task['payload'].encode('utf-8'))
+    with connection(root) as c:
+        cached = c.execute(
+            'SELECT content FROM recap_checkpoints WHERE task_key=? AND payload_sha256=?',
+            (task['key'], fingerprint),
+        ).fetchone()
+    if cached:
+        return _text(cached['content'], 'Saved recap')
+    work.mkdir(parents=True, exist_ok=True)
+    if payload.get('meeting_intelligence'):
+        import meeting_intelligence
+        from meeting_vocabulary import Vocabulary
+        generated = meeting_intelligence.generate(
+            payload, work, Vocabulary(root/'meeting-vocabulary.sqlite3'), meeting['owner'],
+        )
+    else:
+        generated = generate(payload, work)
+    content = _text(generated, 'Generated recap')
+    with connection(root) as c:
+        c.execute("""
+            INSERT INTO recap_checkpoints VALUES (?,?,?)
+            ON CONFLICT(task_key) DO UPDATE SET payload_sha256=excluded.payload_sha256,content=excluded.content
+            """, (task['key'], fingerprint, content))
+    return content
+
+
 def process_next(root, generate):
     with connection(root) as c:
         c.execute('BEGIN IMMEDIATE')
-        ready=_next_ready(c,time.time())
+        ready = _next_ready(c, time.time())
         if not ready:
             return False
-        row=c.execute('SELECT * FROM tasks WHERE key=?',(ready['key'],)).fetchone()
-        task = dict(row)
+        task = dict(c.execute('SELECT * FROM tasks WHERE key=?', (ready['key'],)).fetchone())
         meeting = dict(c.execute('SELECT * FROM meetings WHERE id=?', (task['id'],)).fetchone())
+        attempt = (ready['attempt'] or 0) + 1
         c.execute("UPDATE tasks SET status='running' WHERE key=?", (task['key'],))
-    payload = json.loads(task['payload'])
+        c.execute("INSERT INTO recap_attempts VALUES (?,?,'running',?,NULL,NULL)",
+                  (task['key'], attempt, time.time()))
     work = Path(meeting['folder'])/'review-work'/task['key']
     try:
-        work.mkdir(parents=True, exist_ok=True)
-        if payload.get('meeting_intelligence'):
-            import meeting_intelligence
-            from meeting_vocabulary import Vocabulary
-            generated = meeting_intelligence.generate(
-                payload, work, Vocabulary(root/'meeting-vocabulary.sqlite3'), meeting['owner'],
-            )
-        else:
-            generated = generate(payload, work)
-        content = _text(generated, 'Generated recap')
+        payload = json.loads(task['payload'])
+        content = _checkpointed_recap(root, task, meeting, payload, work, generate)
         with connection(root) as c:
             c.execute('BEGIN IMMEDIATE')
             current = _meeting(c, task['id'], meeting['owner'])
@@ -474,28 +527,47 @@ def process_next(root, generate):
             number = _publish(c, current, content, payload['transcript'], payload['metadata'], payload['feedback'],
                               payload['mapping'], payload['edits'], 'model-draft',payload.get('detail_level','short'))
             c.execute("UPDATE tasks SET status='completed' WHERE key=?", (task['key'],))
-        if (work/'resource-wait.json').exists():report.save(work/'resource-wait.json',{'waiting':False})
-        notice(root, f"revision:{task['id']}:{number}", meeting['owner'], task['id'], f'Recap r{number} ready for review')
+            _finish_attempt(c, task, attempt, 'completed')
+            c.execute('DELETE FROM recap_checkpoints WHERE task_key=?', (task['key'],))
+            c.execute('INSERT OR IGNORE INTO notices VALUES (?,?,?,?,?,?)',
+                      (f"revision:{task['id']}:{number}", meeting['owner'], task['id'],
+                       f'Recap r{number} ready for review', 'pending', time.time()))
     except resources.ResourceWait as exc:
-        reason=recovery.safe_message(exc)
-        report.save(work/'resource-wait.json',{'waiting':True,'retry_after':time.time()+60,'message':reason,'available_mb':exc.available_mb,'required_mb':exc.required_mb})
-        recovery.event(work,'resource_wait',stage='Waiting for safe RAM headroom',reason=reason,available_mb=exc.available_mb,required_mb=exc.required_mb)
+        retry_at = time.time() + 60
         with connection(root) as c:
-            c.execute('BEGIN IMMEDIATE')
-            c.execute("UPDATE tasks SET status='queued' WHERE key=?",(task['key'],))
-            state=_state(meeting['folder']);state.update(review_state='revising',pending=task['key'],error=None)
-            _save_state(meeting['folder'],state)
+            c.execute("UPDATE tasks SET status='queued' WHERE key=?", (task['key'],))
+            _finish_attempt(c, task, attempt, 'deferred', retry_at)
+        reason = recovery.safe_message(exc)
+        with suppress(OSError):
+            report.save(work/'resource-wait.json', {'waiting':True,'retry_after':retry_at,'message':reason,
+                                                    'available_mb':exc.available_mb,'required_mb':exc.required_mb})
+            recovery.event(work, 'resource_wait', stage='Waiting for safe RAM headroom', reason=reason,
+                           available_mb=exc.available_mb, required_mb=exc.required_mb)
     except Exception as exc:
-        problem=recovery.problem(exc)
-        report.save(work/'failure.json',problem)
-        recovery.event(work,'generation_failed',error_type=problem['type'],message=problem['message'])
+        problem = recovery.problem(exc)
         message = 'Revision generation failed; previous draft and feedback retained. Use retry with this revision, or replace it with your reviewed recap.'
         with connection(root) as c:
-            c.execute('BEGIN IMMEDIATE')
             c.execute("UPDATE tasks SET status='failed' WHERE key=?", (task['key'],))
-            c.execute('UPDATE meetings SET pending=NULL,error=? WHERE id=?', (message, task['id']))
-            state = _state(meeting['folder'])
-            state.update(review_state='draft', pending=None, error=message, error_type=type(exc).__name__)
-            _save_state(meeting['folder'], state)
-        notice(root, 'revision-failed:'+task['key'], meeting['owner'], task['id'], 'Revision failed; previous draft and feedback retained')
+            _finish_attempt(c, task, attempt, 'failed')
+            updated = c.execute('UPDATE meetings SET pending=NULL,error=? WHERE id=? AND pending=?',
+                                (message, task['id'], task['key']))
+            if updated.rowcount:
+                state = _state(meeting['folder'])
+                state.update(review_state='draft', pending=None, error=message, error_type=type(exc).__name__)
+                with suppress(OSError):
+                    _save_state(meeting['folder'], state)
+                c.execute('INSERT OR IGNORE INTO notices VALUES (?,?,?,?,?,?)',
+                          ('revision-failed:'+task['key'], meeting['owner'], task['id'],
+                           'Revision failed; previous draft and feedback retained', 'pending', time.time()))
+        with suppress(OSError):
+            work.mkdir(parents=True, exist_ok=True)
+            report.save(work/'failure.json', problem)
+            recovery.event(work, 'generation_failed', error_type=problem['type'], message=problem['message'])
+    else:
+        # Diagnostic cleanup cannot turn an already committed draft into a failure.
+        try:
+            if (work/'resource-wait.json').exists():
+                report.save(work/'resource-wait.json', {'waiting':False})
+        except OSError:
+            report.log('Recap completed; resource-wait diagnostic could not be cleared')
     return True

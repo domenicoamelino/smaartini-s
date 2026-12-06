@@ -162,7 +162,8 @@ class DurableRAMWait(unittest.TestCase):
         called=Mock(return_value='Recovered supported draft')
         self.assertFalse(test_review.review.process_next(self.root,called));called.assert_not_called()
         test_review.review.recover(self.root)
-        draft.report.save(work/'resource-wait.json',{'waiting':True,'retry_after':0})
+        with test_review.review.connection(self.root) as db:
+            db.execute('UPDATE recap_attempts SET retry_at=0 WHERE task_key=?', (view['pending'],))
         self.assertTrue(test_review.review.process_next(self.root,called))
         final=test_review.review.view(self.root,self.job['id'],'alice')
         self.assertEqual(final['revision'],2);self.assertEqual(final['last_approved']['revision'],1)
