@@ -75,6 +75,45 @@ The dashboard only records wrapper runs; direct legacy importer calls bypass it.
 Before shutdown, wait for audio and ingestion work. After startup inspect both
 system and user services and verify the timer; a completed recap alone does not
 prove successful indexing or Telegram delivery.
+## Stage 0.5 operating policies
+
+Run the policy command as the archive owner. Use the root shared by the meeting
+worker, research heavy lock and ingestion.
+
+```bash
+python3 operating_policy.py --root "$HOME/ai-platform/meetings" status
+python3 operating_policy.py --root "$HOME/ai-platform/meetings" set audio
+python3 operating_policy.py --root "$HOME/ai-platform/meetings" set normal
+```
+
+| Mode | New heavy work eligible |
+|---|---|
+| Normal | Audio transcription/diarization, recap, Notes, research and nightly ingestion |
+| Audio | Audio transcription/diarization and recap, in their current order |
+| Coding | Reserves the slot for the future coding workload |
+| Nightly | Sequential knowledge ingestion using the existing timer or a manual invocation |
+| Protection | Heavy claims pause while intake and read access continue |
+
+Mode changes apply to the next admission check. In-flight work keeps the shared
+slot until it finishes. Nightly mode distinguishes active processing from
+deferred queue entries, including waiting uploads. Research's queue wait clock
+pauses when policy defers it. Previously approved external-query reviews retain
+their own expiry rules. The timer schedule itself stays as configured.
+
+An absent file starts in Normal mode. An invalid policy enters Protection.
+Optionally set `--min-available-mib` and `--min-free-disk-mib` to measured floors.
+A configured reading below its floor, or unavailable, temporarily selects
+Protection. This clears when readings recover. Changes preserve floors unless
+overridden. Set a floor to `0` to disable it. Repair an invalid file by specifying
+the desired mode and both limits explicitly. Temperature, runtime health, and
+process-crash admission policies remain outside this initial implementation.
+
+The policy applies to the installed application claim points and scheduled
+ingestion. The coding agent and public RAG are future integration work. Direct
+Ollama calls remain outside the application policy. Before using a shared mode
+in production, verify that both the worker and the installed ingestion package
+use the Stage 0.5 policy files.
+
 ## Stage 0.4 recap queue recovery
 
 The existing recap queue records each claim and outcome in SQLite. A memory deferral

@@ -374,6 +374,18 @@ window.SMARTINI_ROADMAP = {
       "step": 2
     },
     {
+      "id": "operating-policies",
+      "phase": "p2",
+      "title": "Stage 0.5 · Operating policies",
+      "description": "Set archive-wide rules for new heavy claims while keeping intake available. Isolated host checks cover mode changes, deferrals and resource protection. Production activation remains a separate gate.",
+      "status": "provisional",
+      "dependsOn": [
+        "recap-queue-recovery"
+      ],
+      "milestone": false,
+      "step": 3
+    },
+    {
       "id": "audio-recap-detail",
       "phase": "p2",
       "title": "Audio recap detail and regeneration",

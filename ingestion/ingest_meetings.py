@@ -335,16 +335,24 @@ class State:
         save_json(self.path, self.data)
 
 
-def worker_busy(root):
+def worker_busy(root, *, running_only=False):
     path = Path(root) / 'jobs.sqlite3'
     review_db = Path(root)/'reviews.sqlite3'
     if review_db.exists():
         try:
             with closing(sqlite3.connect(review_db.resolve().as_uri()+'?mode=ro', uri=True, timeout=5)) as review_connection:
-                if os.environ.get('SMARTINIS_NOTES_ENABLED')=='1' and review_connection.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='notes_tasks'").fetchone()[0]:
-                    if review_connection.execute("SELECT count(*) FROM notes_tasks WHERE status IN ('queued','running')").fetchone()[0]:
+                states = ("running",) if running_only else ("queued", "running")
+                placeholders = ','.join('?' for _ in states)
+                if (running_only or os.environ.get('SMARTINIS_NOTES_ENABLED') == '1') and review_connection.execute(
+                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='notes_tasks'"
+                ).fetchone()[0]:
+                    if review_connection.execute(
+                        f"SELECT 1 FROM notes_tasks WHERE status IN ({placeholders}) LIMIT 1", states
+                    ).fetchone():
                         return True
-                if review_connection.execute("SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running')").fetchone()[0]:
+                if review_connection.execute(
+                    f"SELECT 1 FROM tasks WHERE status IN ({placeholders}) LIMIT 1", states
+                ).fetchone():
                     return True
         except sqlite3.Error:
             raise IngestionError('Could not read review queue; deferring ingestion') from None
@@ -352,6 +360,10 @@ def worker_busy(root):
         return False
     try:
         with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as connection:
+            if running_only:
+                return connection.execute(
+                    "SELECT 1 FROM jobs WHERE state IN ('transcribing','analyzing') LIMIT 1"
+                ).fetchone() is not None
             return connection.execute("SELECT COUNT(*) FROM jobs WHERE state IN ('waiting_upload','uploading','queued','transcribing','analyzing') AND (state != 'waiting_upload' OR created > ?)", (time.time() - 1800,)).fetchone()[0] > 0
     except sqlite3.Error:
         raise IngestionError('Could not read worker queue; refusing to compete with unknown worker activity') from None
@@ -376,19 +388,38 @@ def verify_destination(client, config):
 
 
 def sync(client, config, state, apply=False, include_legacy=False, limit=None, busy=worker_busy):
-    if not config.get('include_notes') and not config.get('include_text') and os.environ.get('SMARTINIS_NOTES_ENABLED')!='1':
+    root = Path(config['meetings_root'])
+    if not root.is_dir():
+        raise IngestionError('Meetings root does not exist')
+    if not apply and not config.get('include_notes') and not config.get('include_text') and os.environ.get('SMARTINIS_NOTES_ENABLED')!='1':
         return _sync(client,config,state,apply,include_legacy,limit,busy)
     if config.get('include_notes') and (not isinstance(config.get('notes_owner_id'),str) or not config['notes_owner_id']):
         raise IngestionError('Notes ingestion requires an explicit owner-specific destination')
     if config.get('include_text') and (not isinstance(config.get('text_owner_id'),str) or not config['text_owner_id']):
         raise IngestionError('Text ingestion requires an explicit owner-specific destination')
     from heavy_gate import slot
-    with slot(config['meetings_root']) as acquired:
+    from operating_policy import decision
+    with slot(root) as acquired:
         if not acquired:
-            return {'mode':'apply' if apply else 'dry-run','started':now(),'uploaded':0,'adopted':0,
-                'unchanged':0,'skipped':0,'errors':[],'deferred':True,'planned':0,'newly_ingested':0,
-                'updated':0,'total_recaps':len(client.files(config['collection_id'])),'changes':[]}
+            return _deferred(apply, 'Another protected workload owns the shared slot')
+        if apply:
+            policy = decision(root)
+            reason = policy.defer_reason('ingestion')
+            if reason:
+                return _deferred(apply, reason)
+            if policy.effective_mode == 'nightly' and busy is worker_busy:
+                busy = _running_worker_busy
         return _sync(client,config,state,apply,include_legacy,limit,busy)
+
+
+def _running_worker_busy(root):
+    return worker_busy(root, running_only=True)
+
+
+def _deferred(apply, reason):
+    return {'mode':'apply' if apply else 'dry-run','started':now(),'uploaded':0,'adopted':0,
+            'unchanged':0,'skipped':0,'errors':[],'deferred':True,'planned':0,'newly_ingested':0,
+            'updated':0,'total_recaps':None,'changes':[],'deferred_reason':reason}
 
 
 def _sync(client, config, state, apply=False, include_legacy=False, limit=None, busy=worker_busy):

@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from research_question import answer_style
 
 import heavy_gate
+import operating_policy
 from research_privacy import Guard, PrivacyBlocked, QueryReviewRequired, plan, route, private_intent, contains, normalized
 
 TERMINAL = ('completed', 'failed', 'cancelled')
@@ -38,8 +39,11 @@ def init(root):
             status TEXT NOT NULL, stage TEXT NOT NULL, created REAL NOT NULL,
             updated REAL NOT NULL, result TEXT, UNIQUE(owner,request_key))''')
         db.execute('CREATE TABLE IF NOT EXISTS research_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT,job TEXT NOT NULL,stage TEXT NOT NULL,status TEXT NOT NULL,created REAL NOT NULL)')
-        if 'ready_at' not in {r[1] for r in db.execute('PRAGMA table_info(research_jobs)')}:
+        columns = {row[1] for row in db.execute('PRAGMA table_info(research_jobs)')}
+        if 'ready_at' not in columns:
             db.execute('ALTER TABLE research_jobs ADD COLUMN ready_at REAL')
+        if 'policy_paused_at' not in columns:
+            db.execute('ALTER TABLE research_jobs ADD COLUMN policy_paused_at REAL')
         db.execute('UPDATE research_jobs SET ready_at=created WHERE ready_at IS NULL')
         db.execute("UPDATE research_jobs SET status='failed',stage='Server restarted; submit a new request to retry',updated=? WHERE status='running'", (time.time(),))
 
@@ -121,8 +125,13 @@ def update(root, jid, stage, status='running', result=None):
                    (stage,status,time.time(),json.dumps(result) if result else None,jid))
 
 
-def waiting(root, detail):
+def waiting(root, detail, *, policy_pause=False):
     with closing(connect(root)) as db, db:
+        if policy_pause:
+            db.execute("""
+                UPDATE research_jobs SET policy_paused_at=?
+                WHERE status='queued' AND policy_paused_at IS NULL
+                """, (time.time(),))
         for r in db.execute("SELECT id FROM research_jobs WHERE status='queued' AND stage!=?",(detail,)).fetchall():
             db.execute('INSERT INTO research_events(job,stage,status,created) VALUES (?,?,?,?)',(r['id'],detail,'queued',time.time()))
         db.execute("UPDATE research_jobs SET stage=?,updated=? WHERE status='queued' AND stage!=?",
@@ -313,14 +322,28 @@ class NoEvidence(ValueError):
 
 
 def tick(root, model, knowledge, web):
+    heavy_root = os.environ.get('RESEARCH_HEAVY_ROOT', root)
+    reason = operating_policy.decision(heavy_root).defer_reason('research')
+    now = time.time()
     with closing(connect(root)) as db, db:
-        db.execute("UPDATE research_jobs SET status='failed',stage='Query review expired; no public search was sent',updated=? WHERE status='needs_review' AND updated<?",(time.time(),time.time()-3600))
-        db.execute("UPDATE research_jobs SET status='failed',stage='Queue wait timed out',updated=? WHERE status='queued' AND ready_at<?",(time.time(),time.time()-1800))
-    # Claim only while holding the SAME lock used by Audio/Notes/ingestion.
-    heavy_root=os.environ.get('RESEARCH_HEAVY_ROOT',root)
+        db.execute("UPDATE research_jobs SET status='failed',stage='Query review expired; no public search was sent',updated=? WHERE status='needs_review' AND updated<?", (now, now - 3600))
+        if not reason:
+            db.execute("""
+                UPDATE research_jobs SET ready_at=ready_at+max(0,?-max(ready_at,policy_paused_at)),
+                    policy_paused_at=NULL WHERE status='queued' AND policy_paused_at IS NOT NULL
+                """, (now,))
+            db.execute("UPDATE research_jobs SET status='failed',stage='Queue wait timed out',updated=? WHERE status='queued' AND ready_at<?", (now, now - 1800))
+    if reason:
+        waiting(root, reason, policy_pause=True)
+        return False
     with heavy_gate.slot(heavy_root) as acquired:
         if not acquired:
-            waiting(root,busy_reason(heavy_root)); return False
+            waiting(root, busy_reason(heavy_root))
+            return False
+        reason = operating_policy.decision(heavy_root).defer_reason('research')
+        if reason:
+            waiting(root, reason, policy_pause=True)
+            return False
         from traffic_control import memory
         available = memory()['available_mb']
         if available is not None and available < 8192:
@@ -331,6 +354,16 @@ def tick(root, model, knowledge, web):
             if not row: return False
             if time.time()-row['ready_at'] > 1800:
                 db.execute("UPDATE research_jobs SET status='failed',stage='Queue wait timed out',updated=? WHERE id=?",(time.time(),row['id'])); return True
+            saved = json.loads(row['result'] or '{}')
+            review_expiry = saved.get('review', {}).get('expires')
+            if saved.get('user_approved') is True and (not isinstance(review_expiry, (int, float))
+                                                        or review_expiry <= time.time()):
+                message = 'Query approval expired while queued; no public search was sent'
+                db.execute("UPDATE research_jobs SET status='failed',stage=?,updated=? WHERE id=?",
+                           (message, time.time(), row['id']))
+                db.execute('INSERT INTO research_events(job,stage,status,created) VALUES (?,?,?,?)',
+                           (row['id'], message, 'failed', time.time()))
+                return True
             db.execute("UPDATE research_jobs SET status='running',updated=? WHERE id=?",(time.time(),row['id']))
             row = dict(row)
         try:

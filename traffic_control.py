@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import time
 import meeting_review as review
+import operating_policy
 
 VERSION='0.1.0'
 
@@ -68,6 +69,7 @@ def snapshot(worker,owner):
     queued=sorted((r for r in rows if r['status']=='queued'),key=lambda r:(r['created'],['audio','meeting-recap','notes','research'].index(r['kind']),r['key']))
     positions={(r['kind'],r['key']):i+1 for i,r in enumerate(queued)}
     resources=memory();occupied=slot_busy(worker.ROOT)
+    policy = operating_policy.decision(worker.ROOT)
     running=any(r['status']=='running' for r in rows)
     minimum=int(os.environ.get('NOTES_MIN_AVAILABLE_MB','8192')) if os.environ.get('SMARTINIS_NOTES_ENABLED')=='1' else 8192 if os.environ.get('SMARTINIS_RESEARCH_ENABLED')=='1' else None
     for r in rows:
@@ -78,10 +80,15 @@ def snapshot(worker,owner):
             if ocr.enabled():row_minimum=ocr.minimum_mb()
         if r['kind']=='meeting-recap' and os.environ.get('SMARTINIS_RECAP_RAM_GUARD','1')!='0':
             row_minimum=int(os.environ.get('RECAP_RAM_HEADROOM_MB','2048'))
+        if r['status'] == 'queued' and (reason := policy.defer_reason(r['kind'])):
+            r['reason'] = reason
+            continue
         r['reason']=('Waiting for the running job to finish' if running else 'Processing slot is busy (possibly ingestion)' if occupied else 'Waiting for enough available memory' if row_minimum and resources['available_mb'] is not None and resources['available_mb']<row_minimum else 'Waiting for the worker to claim this job') if r['status']=='queued' else ''
     visible=[{k:v for k,v in r.items() if k!='owner'} for r in rows if r['owner']==owner]
     visible.sort(key=lambda r:({'running':0,'queued':1,'needs_review':2,'cancelled':3}[r['status']],r['created']))
-    return {'jobs':visible,'server_time':time.time(),'resources':resources,'slot_busy':occupied,'version':VERSION}
+    return {'jobs':visible,'server_time':time.time(),'resources':resources,'slot_busy':occupied,'version':VERSION,
+            'operating_policy':{'configured_mode':policy.configured_mode,
+                                'effective_mode':policy.effective_mode,'reason':policy.reason}}
 
 def audit(db,owner,kind,key):
     db.execute('CREATE TABLE IF NOT EXISTS traffic_events (sequence INTEGER PRIMARY KEY,owner TEXT NOT NULL,kind TEXT NOT NULL,task TEXT NOT NULL,action TEXT NOT NULL,created REAL NOT NULL)')

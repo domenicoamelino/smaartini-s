@@ -20,6 +20,7 @@ from urllib.parse import unquote, urlsplit
 import uuid
 
 import heavy_gate
+import operating_policy
 import meeting_report as report
 import meeting_knowledge as knowledge
 import meeting_speakers as speakers
@@ -200,11 +201,13 @@ def worker_step():
     with heavy_gate.worker_slot(ROOT) as acquired:
         if not acquired or STOP.is_set():
             return False
-        job = heavy_gate.claim_audio(connect)
-        if job is not None:
-            process(job)
-            return True
-        return review.process_next(ROOT, revisions.generate)
+        policy = operating_policy.decision(ROOT)
+        if policy.allows('audio'):
+            job = heavy_gate.claim_audio(connect)
+            if job is not None:
+                process(job)
+                return True
+        return policy.allows('meeting-recap') and review.process_next(ROOT, revisions.generate)
 
 
 def worker():

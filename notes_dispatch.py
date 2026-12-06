@@ -4,6 +4,7 @@ from heavy_gate import claim_audio, worker_slot
 import meeting_review as review
 import notes_store as notes
 import notes_models
+import operating_policy
 import recap_resources
 
 
@@ -43,10 +44,13 @@ def step(worker):
     with worker_slot(worker.ROOT) as acquired:
         if not acquired or worker.STOP.is_set():
             return False
-        with worker.connect() as db:
-            audio=db.execute("SELECT min(created) FROM jobs WHERE state='queued'").fetchone()[0]
-        recap=review.oldest_ready(worker.ROOT)
-        note=notes.oldest(worker.ROOT)
+        policy = operating_policy.decision(worker.ROOT)
+        audio = None
+        if policy.allows('audio'):
+            with worker.connect() as db:
+                audio = db.execute("SELECT min(created) FROM jobs WHERE state='queued'").fetchone()[0]
+        recap = review.oldest_ready(worker.ROOT) if policy.allows('meeting-recap') else None
+        note = notes.oldest(worker.ROOT) if policy.allows('notes') else None
         kind=choose(audio,recap,note)
         if kind is None:
             return False
