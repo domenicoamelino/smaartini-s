@@ -1,9 +1,9 @@
-name: Publish roadmap (manual)
+name: Publish roadmap and documentation (manual)
 on:
   workflow_dispatch:
     inputs:
       public_review:
-        description: 'Type PUBLISH after reviewing the four public roadmap files'
+        description: 'Type PUBLISH after reviewing the public roadmap and allowlisted documentation chapters'
         required: true
         type: string
 permissions:
@@ -23,10 +23,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - run: python tools/check_roadmap.py --output _site
+      - run: node tools/build_docs.cjs _site
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: _site

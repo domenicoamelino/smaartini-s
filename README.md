@@ -1,5 +1,7 @@
 # SMARTINI’s
 
+[Read the documentation](https://domenicoamelino.github.io/smaartini-s/guide/) on GitHub Pages when published, or open the [Audio pipeline and Traffic Control chapter](docs/AUDIO-PIPELINE-AND-TRAFFIC-CONTROL.md) in this repository.
+
 ![SMARTINI’s logo](assets/brand/smartinis-logo.png)
 
 *Turn recordings into reviewed notes. Turn reviewed notes into knowledge.*

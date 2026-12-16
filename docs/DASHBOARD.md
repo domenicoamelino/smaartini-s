@@ -113,9 +113,9 @@ an existing binding; ordinary notification setup still works as before.
 
 ## 6. Validate with your approved meeting
 
-Use bb31355627f44981a5de0cef375ff53c. In Open WebUI send:
+Use MEETING_ID. In Open WebUI send:
 
-    review bb31355627f44981a5de0cef375ff53c
+    review MEETING_ID
 
 Follow the dashboard link. If nothing else has changed, current and approved
 should both be r1. If your actual revision is higher, use what the page shows;

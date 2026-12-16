@@ -34,13 +34,13 @@ Recovery text is bound to the failed task's transcript revision. It is not autom
 
 Windows full suite: 257 checks passed before two additional focused stream/reason tests were added; all four focused generation/recovery tests then passed. Linux package suite: 185 checks passed. Synthetic browser exercise covered continuous scrolling, edit retention across filtering, downloads, failure logs, recovered text, manual file import and separate approval. Final packaging includes the additional tests.
 
-The targeted deployment made a private worker/config and SQLite backup under `~/ai-platform/backups/review-usability-20261030/rollback-1793348761204654094`. All pre-existing transcript and immutable review file hashes were verified unchanged after restart. The server's `latest-rollback.txt` records this directory. Source-only package building and repository checks remain available through `tools/build_release.py` and `tools/check_all.py`; no source commit/push is performed automatically.
+The targeted deployment made a private worker/config and SQLite backup under `/path/to/reviewed-backup`. All pre-existing transcript and immutable review file hashes were verified unchanged after restart. The server's `latest-rollback.txt` records this directory. Source-only package building and repository checks remain available through `tools/build_release.py` and `tools/check_all.py`; no source commit/push is performed automatically.
 
 To deliberately roll back this targeted worker update, first finish active jobs/review generation, then run:
 
 ```bash
 PY="$HOME/ai-platform/transcription/.venv/bin/python"
-"$PY" "$HOME/ai-platform/backups/review-usability-20261030/rollback_review_usability.py"
+"$PY" "/path/to/rollback-tools/rollback_review_usability.py"
 ```
 
 That script restores only worker code/assets and restarts while idle. It retains current meeting databases, source, edits, approvals, knowledge and settings. The generic release `rollback.py` applies to a full deployment archive; do not point it at this differently structured targeted backup.

@@ -33,7 +33,7 @@ Local validation found no fatal Python lint errors, no high-severity/high-confid
 
 ## Manual public delivery
 
-`Publish roadmap (manual)` (`.github/workflows/roadmap-pages.yml`) accepts only `main` with the confirmation `PUBLISH`. It reruns the complete reusable CI workflow for the same commit. After success it rebuilds and uploads only the four public roadmap files plus `.nojekyll`. Only the final deployment job has Pages/OIDC write permissions and uses the `github-pages` environment. There is no automatic server deployment or push-triggered publication.
+`Publish roadmap and documentation (manual)` (`.github/workflows/roadmap-pages.yml`) accepts only `main` with the confirmation `PUBLISH`. It reruns the complete reusable CI workflow for the same commit. After success it rebuilds and uploads only the four public roadmap files plus `.nojekyll`. Only the final deployment job has Pages/OIDC write permissions and uses the `github-pages` environment. There is no automatic server deployment or push-triggered publication.
 
 Before first publication:
 

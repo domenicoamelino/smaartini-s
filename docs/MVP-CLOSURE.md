@@ -2,7 +2,7 @@
 
 > 25 October update: dashboard 0.1.0 is implemented and packaged; live deployment
 > and acceptance remain pending. Chat review/approval were exercised by the owner:
-> bb31355627f44981a5de0cef375ff53c revision 1 received approval confirmation.
+> MEETING_ID revision 1 received approval confirmation.
 > Follow DASHBOARD.md for dashboard edit/save/reapproval acceptance, then continue
 > controlled ingestion and nightly replacement checks. The historical checkpoint
 > below records what was open before dashboard implementation.

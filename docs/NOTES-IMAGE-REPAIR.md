@@ -2,7 +2,7 @@
 
 ## Latest authorized retry — exhausted, manual review required
 
-The user explicitly authorized the one remaining targeted attempt for `note-dfb41143b2a94037a835cc0231397cef`. The existing durable task reused the cached original extraction and completed first repair. Only repair slot 2 was issued; it completed normally in approximately 54 seconds, without truncation.
+The user explicitly authorized the one remaining targeted attempt for `NOTE_ID`. The existing durable task reused the cached original extraction and completed first repair. Only repair slot 2 was issued; it completed normally in approximately 54 seconds, without truncation.
 
 The model returned B000033 and B000034 as corrected blocks, but simultaneously listed both in unresolved_ids. This contradictory response was rejected in full. The two-attempt budget is exhausted: the note remains failed with current revision 0, no published source revision and no approval. The source image and every previously saved attempt artifact matched their pre-retry hashes. No third call, coordinate clamping, dropped unresolved flag, automatic approval or Knowledge ingestion was performed.
 
@@ -21,7 +21,7 @@ All 213 Linux offline regression tests passed. A separate real-model synthetic p
 
 The two runtime modules are deployed and the worker is healthy. All 79 Audio revisions and 17 Notes revisions, Notes job/task/approval rows, both failed-note artifact directories and unrelated runtime files were unchanged. No historical retry, approval or ingestion ran. One synthetic model probe ran only in isolated staging using synthetic content and the shared resource slot.
 
-Latest private runtime backup: `/home/um870-server/ai-platform/backups/notes-a211-followup-20261106-102108-13126498`. For an explicitly requested code-only rollback to adapter 0.3.1, use `python3 ~/ai-platform/staging/deploy_notes_a211_followup.py --apply --rollback /home/um870-server/ai-platform/backups/notes-a211-followup-20261106-102108-13126498`. The same idle/hash safeguards apply. Never restore the accompanying database snapshots for routine code rollback. The earlier deployment/backup record below remains historical.
+Latest private runtime backup: `/path/to/reviewed-backup`. For an explicitly requested code-only rollback to adapter 0.3.1, use `python3 ~/ai-platform/staging/deploy_notes_a211_followup.py --apply --rollback /path/to/reviewed-backup`. The same idle/hash safeguards apply. Never restore the accompanying database snapshots for routine code rollback. The earlier deployment/backup record below remains historical.
 
 
 Deployed and active after explicit user authorization. Live model/owner acceptance remains pending. A.2 remains in Hypercare.
@@ -62,4 +62,4 @@ The seven tested runtime files are active after explicit authorization, idle/has
 
 The health endpoint retains its existing hardcoded Notes 0.3.0 label. The active adapter source is 0.3.1; deployed file fingerprints and the restarted worker are activation evidence.
 
-Private server backup: `/home/um870-server/ai-platform/backups/notes-a211-20261106-094032-af34d983`. It includes consistent database snapshots for disaster recovery; never restore those snapshots for routine code rollback. The staged helper is `~/ai-platform/staging/deploy_notes_a211.py`. For an explicitly requested runtime rollback after reviewing the impact, run `python3 ~/ai-platform/staging/deploy_notes_a211.py --apply --rollback /home/um870-server/ai-platform/backups/notes-a211-20261106-094032-af34d983`. It requires idle queues and matching hashes, preserves live databases/revisions/approvals/withdrawal state, and restarts the worker. Backup fingerprint verification passed; runtime rollback was not executed.
+Private server backup: `/path/to/reviewed-backup`. It includes consistent database snapshots for disaster recovery; never restore those snapshots for routine code rollback. The staged helper is `~/ai-platform/staging/deploy_notes_a211.py`. For an explicitly requested runtime rollback after reviewing the impact, run `python3 ~/ai-platform/staging/deploy_notes_a211.py --apply --rollback /path/to/reviewed-backup`. It requires idle queues and matching hashes, preserves live databases/revisions/approvals/withdrawal state, and restarts the worker. Backup fingerprint verification passed; runtime rollback was not executed.

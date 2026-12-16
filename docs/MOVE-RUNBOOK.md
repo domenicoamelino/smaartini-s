@@ -2,7 +2,7 @@
 
 This runbook preserves the existing deployment. Do not update Python, packages,
 models, Docker images or service paths while moving. Commands run on MINISFORUM
-as um870-server unless explicitly marked Windows. Use Bash, not Ruby.
+as the deployment account unless explicitly marked Windows. Use Bash, not Ruby.
 
 ## A. Before shutdown today
 

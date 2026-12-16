@@ -1,0 +1,75 @@
+:root {
+  color-scheme: dark;
+  --ink: #edf2f4;
+  --muted: #a4b0ba;
+  --line: #2a3038;
+  --paper: #101318;
+  --panel: #151a21;
+  --accent: #87e4d7;
+  font: 16px/1.65 "Space Grotesk", system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--ink); background: var(--paper) }
+a { color: var(--accent); text-underline-offset: .22em }
+a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+.skip { position: absolute; left: 1rem; top: -10rem; background: var(--panel); padding: .5rem 1rem; z-index: 1 }
+.skip:focus { top: 1rem }
+.shell { max-width: 90rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem) }
+header { border-bottom: 1px solid var(--line); background: #101318 }
+.masthead, .masthead nav, .brand { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap }
+.masthead { min-height: 4.5rem; justify-content: space-between }
+.masthead a { color: var(--ink); text-decoration: none }
+.brand { font-weight: 720; gap: .65rem }
+.brand img { width: 1.9rem; height: 1.9rem; object-fit: contain }
+.layout { display: grid; grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr); gap: clamp(1.7rem, 5vw, 5rem); padding-block: 2.5rem }
+aside { border-right: 1px solid var(--line); padding-right: 1rem }
+aside nav { position: sticky; top: 1.5rem; display: grid; gap: .2rem }
+aside h2 { font: 600 .78rem/1.4 ui-monospace, monospace; color: var(--muted); margin: 0 0 .65rem }
+aside a { padding: .5rem .65rem; color: var(--muted); font-size: .9rem; text-decoration: none; border-left: 2px solid transparent }
+aside a:hover, aside a[aria-current] { color: var(--ink); background: var(--panel); border-left-color: var(--accent) }
+h1, h2, h3 { line-height: 1.13; text-wrap: balance }
+h1 { font-size: clamp(2.5rem, 6vw, 4.75rem); line-height: 1; letter-spacing: -.055em; margin: 0 0 1.15rem }
+article { max-width: 53rem }
+article h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line) }
+.hero { position: relative; isolation: isolate; overflow: hidden; min-height: 17rem; padding: clamp(1.3rem, 5vw, 3rem); background: #18212b; border: 1px solid #33434b; border-radius: .75rem }
+.hero::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: .3; background: repeating-linear-gradient(90deg, transparent 0 23px, #5fdac830 24px 25px); mask-image: linear-gradient(90deg, transparent 35%, black) }
+.hero p { max-width: 34rem; color: #b7c8cf }
+.chapter-search { display: grid; gap: .4rem; max-width: 26rem; font-size: .9rem }
+.chapter-search input { font: inherit; color: var(--ink); background: #10161d; border: 1px solid #52616a; padding: .65rem .8rem; border-radius: .35rem; min-width: 0 }
+.cards, .adjacent { display: grid; gap: .75rem; margin-top: 1.5rem }
+.cards a, .adjacent a, .contents, .diagram { border: 1px solid var(--line); padding: 1rem 1.2rem; border-radius: .45rem; background: var(--panel) }
+.cards a, .adjacent a { text-decoration: none }
+.cards a:hover, .adjacent a:hover { border-color: var(--accent) }
+.cards h2 { font-size: 1.2rem; margin: 0; display: flex; justify-content: space-between; gap: 1rem }
+.cards h2 span { color: var(--accent) }
+.cards p { margin: .35rem 0 0; color: var(--muted) }
+.adjacent { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)) }
+.adjacent small { display: block; color: var(--muted) }
+pre, .diagram { overflow: auto }
+.diagram { margin: 1.25rem 0 }
+.diagram svg { width: 100%; height: auto }
+table { border-collapse: collapse; display: block; overflow: auto }
+th, td { padding: .55rem .7rem; border: 1px solid var(--line); text-align: left; vertical-align: top }
+th { background: var(--panel) }
+[hidden] { display: none !important }
+@media (max-width: 43rem) {
+  .layout { grid-template-columns: 1fr; padding-block: 1rem }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 .8rem }
+  aside nav { position: static }
+}
+
+:root { --paper: #101113; --panel: #151619; --line: #2c3032; --accent: #56e2bd; }
+body { background: radial-gradient(ellipse at 70% 22%, #12302b 0, transparent 48%), var(--paper); }
+.masthead .header-action, .primary { display: inline-block; padding: .65rem 1rem; border-radius: 2rem; background: var(--accent); color: #0c2520; font-weight: 700; }
+.hero { background: radial-gradient(ellipse at 15% 5%, #1a3326, transparent 58%), var(--panel); min-height: 19rem; }
+.hero h1 em { font-style: normal; color: var(--accent) }
+aside nav { max-height: calc(100dvh - 3rem); overflow: auto; padding: .65rem }
+aside summary { cursor: pointer; padding: .65rem .35rem; border-bottom: 1px solid var(--line); font-weight: 650 }
+aside details a { display: block }
+.chapter-search { margin-bottom: .6rem }
+.chapter-search input { border-radius: 2rem }
+article { background: var(--panel); padding: clamp(1.1rem, 4vw, 3rem); border: 1px solid var(--line); border-radius: .85rem }
+.crumb, .commit time { font: .78rem/1.5 "IBM Plex Mono", monospace; color: var(--muted); margin-bottom: .8rem }
+.commit h2 { font-size: 1.25rem; margin-top: .5rem; border: 0; padding: 0 }
+.commit { padding: 1.2rem 0; border-top: 1px solid var(--line) }
+@media (max-width: 43rem) { aside nav { max-height: none } }

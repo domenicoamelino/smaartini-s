@@ -24,7 +24,7 @@ python tools/check_roadmap.py --output dist/roadmap-preview
 python tools/check_all.py
 ```
 
-Use a fresh output directory each build. The builder copies only `index.html`, `roadmap.css`, `roadmap.js`, `roadmap-data.js`, plus an empty `.nojekyll`. Never publish the repo root, the existing `docs/` tree, dashboards or runtime deployment packages. The endpoint marker check is a limited guardrail, not proof of privacy: manually review every public line.
+Run node tools/build_docs.cjs dist/roadmap-preview after the roadmap build to add the public chapter site. The manual Pages workflow publishes both views. The guide builder reads only the Markdown chapters explicitly listed in `guide/public-chapters.json`. Use a fresh output directory each build. The roadmap builder copies only `index.html`, `roadmap.css`, `roadmap.js`, `roadmap-data.js`, plus an empty `.nojekyll`. Never publish the repo root, the existing `docs/` tree, dashboards or runtime deployment packages. The endpoint marker check is a limited guardrail, not proof of privacy: manually review every public line.
 
 ## CI/CD setup (prepared locally; not activated here)
 
@@ -36,9 +36,9 @@ After reviewing and authorizing your own commit/push:
 
 1. In Settings → Pages, set Source to **GitHub Actions**. Do not choose root or `/docs` branch publishing.
 2. Create/configure the **github-pages** environment *before* the first run. Restrict deployment branches to `main`, add required reviewers where the plan supports them, and disallow administrator bypass where practical. Prevent self-review only if another reviewer is available. Add no environment secrets. Features depend on repository visibility and GitHub plan; if reviewers are unavailable, retain the workflow's explicit manual gate and protected-main review process.
-3. Review the four public source files and the built allowlist. The existing runtime, docs tree, source data, logs and backups must not enter the Pages artifact.
-4. In Actions → **Publish roadmap (manual)** → Run workflow, select `main` and type `PUBLISH`. The workflow rejects other branches or confirmation values. It reruns the same CI/security checks for that commit, builds only the allowlist, then waits for any configured environment approval. Only the final deploy job has Pages/OIDC write permissions.
-5. Approve the environment deployment if required. Read the deployed URL from the job. Expected project URL: `https://domenicoamelino.github.io/smaartini-s/` (not published by this change).
+3. Review the 67 public chapter sources, changelog summaries and generated artifact. The existing runtime, docs tree, source data, logs and backups must not enter the Pages artifact.
+4. In Actions → **Publish roadmap and documentation (manual)** → Run workflow, select `main` and type `PUBLISH`. The workflow rejects other branches or confirmation values. It reruns the same CI/security checks for that commit, builds only the allowlist, then waits for any configured environment approval. Only the final deploy job has Pages/OIDC write permissions.
+5. Approve the environment deployment if required. Read the deployed URL from the job. Expected project URL: `https://domenicoamelino.github.io/smaartini-s/`.
 
 There is no push-triggered deployment, production deployment, automatic approval, release tagging or private server access. To roll back public content, revert the relevant public files through review, rerun checks, and manually publish again. To take the site offline, unpublish it in Pages settings.
 
@@ -46,4 +46,6 @@ GitHub references: [custom Pages workflows](https://docs.github.com/en/pages/get
 
 ## Roadmap provenance and scope
 
-The supplied continuation request is the authoritative roadmap inventory. The referenced conversation reader returned only content-reference placeholders for roadmap answers, so no additional hidden detail was inferred. Phase 1 includes the delivered recovery foundation; Phase 2 still requires full-platform recovery evidence. The public demo/video/docs are future work: this artifact provides the interactive roadmap, not a simulated live private dashboard. No runtime code or existing recovery work is changed.
+Phase 1 includes the delivered recovery foundation. Phase 2 still requires full-platform recovery evidence. The public library includes the project roadmap and documentation.
+
+The local preview, pull request check and Pages workflow use the same reviewed chapter list. Review new sources for private information before adding them to the list. Add public commit summaries to `guide/commit-notes.json` for changes that the changelog should describe.

@@ -1,7 +1,7 @@
 # MINISFORUM shutdown, restart and nightly ingestion cheatsheet
 
 Current deployment, 28 October 2026. Run these commands on the MINISFORUM as
-um870-server in Bash. This does not install or relocate anything. Use the full
+the deployment account in Bash. This does not install or relocate anything. Use the full
 MOVE-RUNBOOK.md for transport and private backups. Do not paste secrets into Git.
 
 For everyday usage, see [the usage cheat sheet](USAGE-CHEATSHEET.md) and

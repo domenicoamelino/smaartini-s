@@ -59,13 +59,13 @@ The deployment is tailored to the current MINISFORUM. If `monitor.json` is missi
 
 Original deployment backup:
 
-`/home/um870-server/ai-platform/backups/review-flow-2.7.0-20261028-202405`
+`/path/to/reviewed-backup`
 
 The release package’s rollback script restores code, worker model settings and stored Function source while retaining later user edits/approvals and knowledge state:
 
 ```bash
 PY="$HOME/ai-platform/transcription/.venv/bin/python"
-"$PY" rollback.py /home/um870-server/ai-platform/backups/review-flow-2.7.0-20261028-202405
+"$PY" rollback.py /path/to/reviewed-backup
 ```
 
 Run from the extracted release directory so `deploy.py` is beside `rollback.py`. Database backups require explicit recovery; never restore them over newer review work as a routine code rollback. Keep all private backups/configuration off Git. No server restart, deployment, commit or push is needed merely to publish this repository update.

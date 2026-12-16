@@ -24,7 +24,7 @@ This runs the offline tests and copies new files to `~/ai-platform/ingestion-mon
 python3 ~/ai-platform/ingestion-monitor/run_monitor.py configure
 ```
 
-- Accept the detected Tailscale HTTPS address ending in `:8443`. If no address is detected, enter `https://YOUR-UM870-TAILSCALE-HOST.ts.net:8443` using your actual server hostname.
+- Accept the detected Tailscale HTTPS address ending in `:8443`. If no address is detected, enter `https://your-server.example:8443` using your actual server hostname.
 - Choose a new dashboard password, at least 12 characters. Input is hidden. This is separate from your Open WebUI password.
 
 ## 3. Set up Telegram locally
