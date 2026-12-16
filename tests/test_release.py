@@ -18,7 +18,7 @@ class ReleaseTests(unittest.TestCase):
                 'docs/USAGE-FLOW.md','assets/brand/logo.png','deploy/deploy_review_flow.py','deploy/rollback_review_flow.py',
                 'assets/openwebui/smartinis-ui.css','assets/openwebui/smartinis-ui.js','assets/openwebui/preview.html',
                 'tools/preview_webui_theme.py','deploy/openwebui/apply.py','deploy/openwebui/proxy-html.conf','deploy/openwebui/proxy-locations.conf']
-            helpers = ('heavy_gate.py', 'operating_policy.py', 'resource_monitor.py')
+            helpers = ('heavy_gate.py', 'operating_policy.py', 'resource_monitor.py', 'ram_admission.py')
             files += list(helpers) + ['review_tests/'+name for name in builder.REVIEW_TESTS]
             for name in files:
                 p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('public source fixture')
