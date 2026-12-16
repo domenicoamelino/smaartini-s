@@ -13,11 +13,11 @@ flowchart TD
     D -->|No| T["Transcript ready for review"]
     P --> T
     T --> S["Optional speaker identification and transcript corrections"]
-    S --> C["Confirm transcript and choose meeting type and length"]
+    S --> C["Confirm transcript and choose meeting type, length and model"]
     C --> R{"Recap length"}
-    R -->|Short| H["Gemma writes from source notes"]
-    R -->|Medium or Long| L["Gemma extracts, reconciles and verifies findings"]
-    L --> W["Gemma writes and audits explanatory prose"]
+    R -->|Short| H["Selected model writes from source notes"]
+    R -->|Medium or Long| L["Selected model extracts, reconciles and verifies findings"]
+    L --> W["Selected model writes and audits explanatory prose"]
     H --> V["Save recap draft"]
     W --> V
     V --> B["Review and explicitly approve a recap revision"]
@@ -29,9 +29,9 @@ flowchart TD
 | Open WebUI and the meeting worker | Accept the recording and track the job independently of the browser session. |
 | Whisper large-v3-turbo | Runs locally through faster-whisper on CPU using INT8. It detects spoken languages automatically and records word timestamps. |
 | Pyannote Community-1 | Optionally aligns anonymous speaker labels with timed words. The transcript remains available when speaker separation fails. |
-| Transcript review | Lets you download the transcript, set the meeting end, correct passages and choose a recap format and length. Confirming the transcript queues generation. |
+| Transcript review | Lets you download the transcript, set the meeting end, correct passages and choose a recap format, length and model. Confirming the transcript queues generation. |
 | Speaker identification | Shows up to three examples per detected label. Play a clip beside its text. A saved name applies to clear turns with that label. Individual corrections take precedence. |
-| Gemma 4 12B in local Ollama | Writes the recap. General, 1:1, Interview, Learning Session and Strategy Alignment guide layout and emphasis. Short and Medium/Long follow different existing generation routes. |
+| Selected model in local Ollama | Writes the recap. Gemma 4 12B is the default. General, 1:1, Interview, Learning Session and Strategy Alignment guide layout and emphasis. Short and Medium/Long follow different existing generation routes. |
 | Recap review and ingestion | Approval applies to a saved revision. The nightly 03:00 Europe/Amsterdam job indexes eligible revisions into Open WebUI Knowledge. |
 
 Regenerate from a confirmed transcript to request a new recap using that transcript. Recording transcription and speaker separation are performed during audio processing.

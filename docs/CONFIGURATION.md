@@ -55,6 +55,26 @@ cd ~/ai-platform/transcription/meeting-worker-2.3
 
 This creates a separate report archive. A cache from a different model/language cannot be reused as if it were the same run. To roll back, restore `REPORT_MODEL=qwen3.5:9b` and restart when idle.
 
+### Audio recap model choices
+
+In transcript review, open **Recap settings** and choose a **Recap model** before confirming the transcript or regenerating a recap. The default comes from `REVIEW_MODEL`, then `REPORT_MODEL`, then the built-in Gemma 4 12B default. Existing recaps show their recorded model when it is on the current list. Once submitted, a recap attempt retains its selected model through queueing and retry.
+
+The built-in shortlist offers Gemma 4 12B for general use, Qwen 3.5 9B for straightforward Short recaps, and Gemma 4 26B as a higher-memory choice for dense transcripts.
+
+Install the permitted model tags on the worker’s local Ollama instance. Set `REVIEW_ALTERNATE_MODELS` to a comma-separated list of additional installed tags to override the built-in shortlist. An empty value offers only the default. Changing the list affects new requests. A queued attempt still uses the tag it was submitted with, so keep that model installed until its work is complete.
+
+### Model comparison on MINISFORUM
+
+The selector shortlist comes from 26 attempts across eight local model variants. The benchmark used synthetic English transcripts with confirmed speaker names, excluded turns, and a late correction in the 2,901-word Long case. Wall-clock times include model loading, generation and validation.
+
+| Recap model | Short | Medium with Meeting Intelligence | Long, standard route |
+|---|---:|---:|---:|
+| Gemma 4 12B | 21.5 s | 151.7 s | 163.4 s |
+| Qwen 3.5 9B | 13.5 s | Reached the 210 s cap | Timing excluded due to staging overlap |
+| Gemma 4 26B | Untested | 112.7 s | 127.5 s |
+
+Gemma 4 12B followed the meeting format reliably and remains the general-purpose default. Qwen 3.5 9B was quickest for the interview fixture. Gemma 4 26B preserved the corrected date and all 12 reference mappings on Long, although it turned a tentative staffing offer into an action. Mistral NeMo, Ministral 3 and the larger Qwen variants showed factual, attribution, validation or timing issues in these fixtures. Use the results as guidance for model selection and review each generated draft before approval.
+
 ## Change the writing style
 
 `NARRATIVE_SYSTEM` in `meeting_report.py` controls the connected prose pass; `SYSTEM` controls evidence extraction. Change writing instructions first when improving repetition/tone. Keep the rules for supported citations, proposed versus confirmed decisions and unknown owners/deadlines. Update `NARRATIVE_STYLE` when the writing policy changes so old narrative caches cannot silently stand in for the new prompt. Extraction-cache invalidation needs deliberate attention if evidence prompts/schema change; do not reuse older extraction results for a prompt comparison.

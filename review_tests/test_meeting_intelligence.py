@@ -230,6 +230,7 @@ class IntelligenceTests(unittest.TestCase):
 class LoopbackEndToEnd(unittest.TestCase):
     def test_real_client_reads_stream_and_saves_verified_artifacts(self):
         fixture = FixtureModel()
+        requested_models = []
         stages = ['Stage 1 mock', 'Stage 2 mock', 'Stage 3 mock', 'Stage 4 write', 'Stage 4 audit']
 
         class Handler(BaseHTTPRequestHandler):
@@ -238,6 +239,7 @@ class LoopbackEndToEnd(unittest.TestCase):
 
             def do_POST(self):
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                requested_models.append(request['model'])
                 if self.path == '/api/show':
                     result = {}
                 else:
@@ -254,8 +256,9 @@ class LoopbackEndToEnd(unittest.TestCase):
             thread.start()
             try:
                 path = Path(temp)
-                intelligence.generate({'transcript':SOURCE},path,url=f'http://127.0.0.1:{server.server_port}')
+                intelligence.generate({'transcript':SOURCE,'recap_model':'qwen3.5:9b'},path,url=f'http://127.0.0.1:{server.server_port}')
                 self.assertEqual(stages,[])
+                self.assertEqual(requested_models, ['qwen3.5:9b'] * 6)
                 self.assertTrue((path/'verification.json').is_file())
                 self.assertIn('The timing changed to Monday',(path/'recap.md').read_text(encoding='utf-8'))
             finally:

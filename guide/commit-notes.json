@@ -30,5 +30,6 @@
   "929fa6a": "Update the worker, Knowledge export and reusable deployment guides",
   "cf3aa0d": "Import the initial worker, report generator and project guides",
   "67ae4ea": "Initialize the repository",
-  "Publish the reviewed Smartinis documentation library": "Build all 67 reviewed Markdown chapters with navigation, workflow diagrams and a Git changelog. Use the same library for pull request previews and the manual Pages deployment."
+  "Publish the reviewed Smartinis documentation library": "Build all 67 reviewed Markdown chapters with navigation, workflow diagrams and a Git changelog. Use the same library for pull request previews and the manual Pages deployment.",
+  "Add recap model selection and benchmark guidance": "Choose a local recap model when confirming a transcript or regenerating a recap. Adds usage labels for Gemma and Qwen, preserves the selected model through retries, and documents the Minisforum comparison."
 }

@@ -124,6 +124,8 @@ def _publish(c, meeting, content, transcript, metadata, feedback, mapping, edits
     approved_metadata = {'meeting_title': metadata.get('meeting_title'), 'meeting_date': metadata.get('meeting_date'),
                          'participants': metadata.get('participants', []), 'report_language': metadata.get('report_language', 'English')}
     approved_metadata['meeting_type'] = meeting_type(metadata.get('meeting_type', 'general'))
+    if metadata.get('recap_model'):
+        approved_metadata['recap_model'] = metadata['recap_model']
     knowledge = ('# Reviewed meeting recap\n\nTitle: ' + report.clean(approved_metadata['meeting_title'] or 'Not provided')
                  + '\nDate: ' + str(approved_metadata['meeting_date'] or 'Not provided')
                  + '\nParticipants (user-provided): ' + report.clean(', '.join(approved_metadata['participants']) or 'Not provided')
@@ -225,6 +227,7 @@ def view(root, jid, owner):
             """, (jid,))]
         pending_task=c.execute('SELECT payload FROM tasks WHERE key=? AND id=?',(meeting['pending'],jid)).fetchone() if meeting['pending'] else None
         pending = json.loads(pending_task['payload']) if pending_task else None
+        import meeting_draft
         pending_detail = pending.get('detail_level','short') if pending else None
         selected_metadata = pending.get('metadata', metadata) if pending else metadata
         # Recovery is source-bound: never splice an old attempt into a newer
@@ -238,6 +241,8 @@ def view(root, jid, owner):
                 'recap_ready': payload.get('recap_ready', True),
                 'detail_level':payload.get('detail_level','short'),
                 'pending_detail_level':pending_detail,
+                'recap_models':meeting_draft.model_choices(),
+                'recap_model': pending.get('recap_model') if pending else metadata.get('recap_model'),
                 'meeting_type':selected_metadata.get('meeting_type', 'general'),
                 'document_blocks':flow.document_blocks(transcript),
                 'speaker_examples':flow.speaker_examples(transcript),
@@ -265,6 +270,9 @@ def act(root, jid, owner, obj):
     action = obj.get('action')
     import meeting_draft
     detail_level, ai_instructions = meeting_draft.options(obj)
+    generation_action = action in ('transcript-confirm', 'regenerate')
+    explicit_model = generation_action and 'recap_model' in obj
+    selected_model = meeting_draft.requested_model(obj['recap_model']) if explicit_model else meeting_draft.default_model()
     with connection(root) as c:
         c.execute('BEGIN IMMEDIATE')
         meeting = _meeting(c, jid, owner)
@@ -299,7 +307,7 @@ def act(root, jid, owner, obj):
             task = uuid.uuid4().hex
             task_data = {'content':content,'transcript':changed,'metadata':metadata,
                 'feedback':'Generate from this confirmed transcript. Respect excluded turns and unresolved review notes.',
-                'detail_level':detail_level,'ai_instructions':ai_instructions,
+                'detail_level':detail_level,'ai_instructions':ai_instructions,'recap_model':selected_model,
                 'feedback_history':payload.get('feedback_history',[]),
                 'authoritative_recap':payload.get('authoritative_recap'), 'mapping':mapping,'edits':edits}
             if os.environ.get('SMARTINIS_MEETING_INTELLIGENCE') == '1' and detail_level != 'short':
@@ -308,13 +316,13 @@ def act(root, jid, owner, obj):
             c.execute('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',(task,jid,number,request_key,json.dumps(task_data),'queued',time.time()))
             c.execute('UPDATE meetings SET pending=? WHERE id=?',(task,jid))
             state=_state(meeting['folder']);state.update(review_state='revising',pending=task);_save_state(meeting['folder'],state)
-            return {'id':jid,'revision':number,'task':task,'review_state':'revising','message':'Transcript confirmed. Gemma is generating a new draft; review and confirm the recap separately.'}
+            return {'id':jid,'revision':number,'task':task,'review_state':'revising','message':'Transcript confirmed. A new draft is queued; review and confirm the recap separately.'}
         if not payload.get('transcript_reviewed', True) and action != 'retry':
             raise Conflict('Review and confirm the transcript in the dashboard first')
         if action == 'regenerate':
             task=uuid.uuid4().hex
             task_data={'content':'','transcript':transcript,'metadata':metadata,'feedback':'',
-                'detail_level':detail_level,'ai_instructions':ai_instructions,
+                'detail_level':detail_level,'ai_instructions':ai_instructions,'recap_model':selected_model,
                 'authoritative_recap':None,'mapping':mapping,'edits':edits}
             if os.environ.get('SMARTINIS_MEETING_INTELLIGENCE') == '1' and detail_level != 'short':
                 task_data['meeting_intelligence'] = True
@@ -578,7 +586,12 @@ def process_next(root, generate):
             current = _meeting(c, task['id'], meeting['owner'])
             if current['current'] != task['base'] or current['pending'] != task['key']:
                 raise Conflict('Revision base changed during generation')
-            number = _publish(c, current, content, payload['transcript'], payload['metadata'], payload['feedback'],
+            metadata = dict(payload['metadata'])
+            if payload.get('recap_model'):
+                metadata['recap_model'] = payload['recap_model']
+            else:
+                metadata.pop('recap_model', None)
+            number = _publish(c, current, content, payload['transcript'], metadata, payload['feedback'],
                               payload['mapping'], payload['edits'], 'model-draft',payload.get('detail_level','short'))
             c.execute("UPDATE tasks SET status='completed' WHERE key=?", (task['key'],))
             _finish_attempt(c, task, attempt, 'completed')

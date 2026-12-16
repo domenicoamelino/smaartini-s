@@ -628,7 +628,7 @@ def generate(payload, archive, vocabulary=None, owner=None, url=None):
     archive = Path(archive)
     archive.mkdir(parents=True, exist_ok=True)
     args = report.parser().parse_args([str(archive/'source.json'), '--url', url, '--context', '32768',
-        '--output-tokens', '3500', '--model', os.environ.get('REVIEW_MODEL', 'gemma4:12b-it-q4_K_M')])
+        '--output-tokens', '3500', '--model', payload.get('recap_model') or os.environ.get('REVIEW_MODEL', 'gemma4:12b-it-q4_K_M')])
     ollama = report.Ollama(args, archive)
     ollama.counter = max((int(path.stem.split('_')[1]) for path in archive.glob('request_[0-9]*.json')),
                          default=0)

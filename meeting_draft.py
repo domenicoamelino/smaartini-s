@@ -12,6 +12,42 @@ import meeting_recovery as recovery
 import recap_resources as resources
 
 MODEL='gemma4:12b-it-q4_K_M'
+RECAP_MODELS = {
+    MODEL: ('Gemma 4 12B — Standard (Short, Medium, Long)', 'Recommended for most meetings.'),
+    'qwen3.5:9b': ('Qwen 3.5 9B — Short recaps only', 'Fast option for straightforward meetings.'),
+    'gemma4:26b-a4b-it-qat': ('Gemma 4 26B — Dense or technical sessions (Medium, Long)', 'Uses more memory. Review tentative actions carefully.'),
+}
+
+
+def default_model():
+    return os.environ.get('REVIEW_MODEL', os.environ.get('REPORT_MODEL', MODEL))
+
+
+def available_model_tags():
+    configured = os.environ.get('REVIEW_ALTERNATE_MODELS')
+    alternatives = list(RECAP_MODELS) if configured is None else configured.split(',')
+    return list(dict.fromkeys([default_model(), *(tag.strip() for tag in alternatives if tag.strip())]))
+
+
+def model_choices():
+    default = default_model()
+    choices = []
+    for tag in available_model_tags():
+        label, description = RECAP_MODELS.get(tag, (tag, 'Configured local recap model.'))
+        choices.append({'tag': tag, 'label': label, 'description': description, 'default': tag == default})
+    return choices
+
+
+def requested_model(value):
+    if not isinstance(value, str) or value not in available_model_tags():
+        raise ValueError('Choose an available recap model')
+    return value
+
+
+def task_model(payload):
+    return payload.get('recap_model') or default_model()
+
+
 LEVELS = {
     'short': (2400, 'Concise baseline: core information, decisions and actions across every topic.'),
     'medium': (3840, 'About 50–60% more detail than Short: cover every topic with supporting context, alternatives and dependencies.'),
@@ -126,13 +162,13 @@ def unsupported_names(payload,text):
 def generate(payload,archive):
     try:return _generate(payload,archive)
     except resources.ResourceWait:
-        resources.release(os.environ.get('REVIEW_MODEL',os.environ.get('REPORT_MODEL',MODEL)),os.environ.get('REPORT_OLLAMA_URL','http://127.0.0.1:11434'))
+        resources.release(task_model(payload),os.environ.get('REPORT_OLLAMA_URL','http://127.0.0.1:11434'))
         raise
 
 
 def _generate(payload,archive):
     archive=Path(archive);archive.mkdir(parents=True,exist_ok=True)
-    model=os.environ.get('REVIEW_MODEL',os.environ.get('REPORT_MODEL',MODEL))
+    model=task_model(payload)
     level,instructions=options(payload)
     tokens,detail=LEVELS[level]
     check_structure = level in {'medium', 'long'}

@@ -180,6 +180,16 @@ async function openMeeting(id) {
   const value = data.review;
   $('meeting-type').value = value.meeting_type || 'general';
   $('recap-detail').value = value.pending_detail_level || value.detail_level || 'short';
+  const models = value.recap_models || [];
+  const modelSelect = $('recap-model');
+  modelSelect.replaceChildren(...models.map(model => {
+    const option = new Option(model.label + (model.default ? ' (default)' : ''), model.tag);
+    option.dataset.description = model.description;
+    return option;
+  }));
+  modelSelect.value = models.some(model => model.tag === value.recap_model)
+    ? value.recap_model : models.find(model => model.default)?.tag || '';
+  updateRecapModelHelp();
   $('recap').value = value.report; renderText($('recap-preview'), value.report);
   $('recap-label').hidden = true; $('recap-preview').hidden = false; $('toggle-edit').textContent = 'Edit recap';
   $('title').value = value.metadata.meeting_title || ''; $('date').value = value.metadata.meeting_date || '';
@@ -421,6 +431,7 @@ function transcriptButtons() {
   $('generate-recap').disabled = locked || !$('confirm-transcript').checked || recapDirty();
   $('regenerate-recap').disabled=locked || dirty() || !selected?.review?.transcript_reviewed;
   $('meeting-type').disabled=locked;
+  $('recap-model').disabled=locked || !$('recap-model').options.length;
   $('recap-detail').disabled=locked; $('recap-instructions').disabled=locked;
   $('retry-recap').hidden = !selected?.meeting?.review_error;
   $('retry-recap').disabled = locked || dirty();
@@ -488,7 +499,7 @@ async function saveTranscript(action) {
   if (value) { const match = /^(\d+):([0-5]\d)$/.exec(value); if (!match) { notice('Enter the meeting end as minutes:seconds, for example 18:30.',true); return; } end = Number(match[1])*60+Number(match[2]); }
   if (editedTurns.size > 500) { notice('Save up to 500 edited paragraphs at once.',true); return; }
   busy = true; updateButtons();
-  try { const id = selected.meeting.id; const data = await api('meetings/'+id, {action,revision:selected.review.revision,blocks:Object.fromEntries(editedTurns),meeting_end_seconds:end,confirm_review:$('confirm-transcript').checked,detail_level:$('recap-detail').value,meeting_type:$('meeting-type').value,...(speakersDirty() || action === 'transcript-confirm' ? {speaker_names:speakerNames()} : {}),ai_instructions:$('recap-instructions').value});
+  try { const id = selected.meeting.id; const data = await api('meetings/'+id, {action,revision:selected.review.revision,blocks:Object.fromEntries(editedTurns),meeting_end_seconds:end,confirm_review:$('confirm-transcript').checked,detail_level:$('recap-detail').value,meeting_type:$('meeting-type').value,...($('recap-model').value ? {recap_model:$('recap-model').value} : {}),...(speakersDirty() || action === 'transcript-confirm' ? {speaker_names:speakerNames()} : {}),ai_instructions:$('recap-instructions').value});
     if (action === 'regenerate' || action === 'transcript-confirm') $('recap-instructions').value='';
     original=''; await openMeeting(id); notice(data.message);
   } catch(error) { notice(error.message + ' Your unsaved edits remain here.',true); }
@@ -502,6 +513,10 @@ $('speaker-player').addEventListener('timeupdate', event => {
 $('save-speakers').addEventListener('click',()=>saveTranscript('transcript-save'));
 $('save-transcript').addEventListener('click',()=>saveTranscript('transcript-save'));
 $('generate-recap').addEventListener('click',()=>saveTranscript('transcript-confirm'));
+function updateRecapModelHelp() {
+  $('recap-model-help').textContent = $('recap-model').selectedOptions[0]?.dataset.description || '';
+}
+$('recap-model').addEventListener('change', updateRecapModelHelp);
 $('regenerate-recap').addEventListener('click',()=>saveTranscript('regenerate'));
 $('retry-recap').addEventListener('click',()=>{if ($('recap-instructions').value.trim()) {notice('Retry uses the saved settings. Choose Regenerate to apply your new instructions.',true);return;}saveTranscript('retry');});
 for (const id of ['meeting-end','confirm-transcript']) $(id).addEventListener('input',updateButtons);

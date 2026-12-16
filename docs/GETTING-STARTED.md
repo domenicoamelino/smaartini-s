@@ -16,7 +16,7 @@ In **Speaker identification**, use **Play** next to a sample before naming its v
 
 ## Generate and approve a recap
 
-Choose a meeting type and a length, then confirm the transcript. Read the resulting draft and check decisions, owners and deadlines against the recording. Edit and save the draft if needed. Approve the saved revision when it is ready for Knowledge indexing.
+Choose a meeting type, recap length and model in **Recap settings**, then confirm the transcript. The model picker marks the default and describes when to use each alternative. Read the resulting draft and check decisions, owners and deadlines against the recording. Edit and save the draft if needed. Approve the saved revision when it is ready for Knowledge indexing.
 
 ## Examples
 

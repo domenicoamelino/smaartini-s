@@ -69,7 +69,7 @@ class ReviewTests(unittest.TestCase):
     def test_transcript_confirmation_carries_format_and_names_to_the_recap(self):
         before = (self.folder/'transcript.json').read_bytes()
         result = self.action('transcript-confirm', confirm_review=True, detail_level='short',
-                             meeting_type='interview', speaker_names={'SPEAKER_00':'Alex'})
+                             meeting_type='interview', recap_model='qwen3.5:9b', speaker_names={'SPEAKER_00':'Alex'})
         captured = []
         def generate(payload, archive):
             captured.append(payload)
@@ -77,6 +77,7 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(review.process_next(self.root, generate))
         task = captured[0]
         self.assertEqual(task['detail_level'], 'short')
+        self.assertEqual(task['recap_model'], 'qwen3.5:9b')
         self.assertEqual(task['metadata']['meeting_type'], 'interview')
         self.assertEqual(task['transcript']['segments'][0]['speaker_name'], 'Alex')
         self.assertTrue(task['transcript']['segments'][0]['speaker_confirmed'])
@@ -84,6 +85,18 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual((self.folder/'transcript.json').read_bytes(), before)
         self.assertEqual(review.view(self.root,self.job['id'],'alice')['meeting_type'], 'interview')
         self.assertEqual(result['review_state'], 'revising')
+        view = review.view(self.root,self.job['id'],'alice')
+        self.assertEqual(view['recap_model'], 'qwen3.5:9b')
+        self.assertEqual(sum(model['default'] for model in view['recap_models']), 1)
+
+    def test_regeneration_rejects_unknown_recap_model(self):
+        with self.assertRaisesRegex(ValueError, 'available recap model'):
+            self.action('regenerate', recap_model='unknown-model')
+        self.assertIsNone(review.view(self.root,self.job['id'],'alice')['pending'])
+        self.action('regenerate', recap_model='qwen3.5:9b')
+        seen = []
+        self.assertTrue(review.process_next(self.root, lambda payload, archive: seen.append(payload) or 'Draft'))
+        self.assertEqual(seen[0]['recap_model'], 'qwen3.5:9b')
 
     def test_running_recap_stop_keeps_approved_content(self):
         import traffic_control
