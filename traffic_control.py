@@ -1,4 +1,4 @@
-"""Observe durable processing queues; cancel only unclaimed work, owner scoped."""
+"""Observe processing queues and coordinate owner-scoped cancellation."""
 import json
 import os
 from pathlib import Path
@@ -36,7 +36,7 @@ def slot_busy(root):
 def snapshot(worker,owner):
     rows=[]
     with worker.connect() as db:
-        for r in db.execute("SELECT id,owner,state,detail,percent,created,updated,filename,folder FROM jobs WHERE state IN ('queued','transcribing','analyzing','cancelled')"):
+        for r in db.execute("SELECT id,owner,state,detail,percent,created,updated,filename,folder FROM jobs WHERE state IN ('queued','transcribing','analyzing','stopping','cancelled')"):
             r=dict(r);title=r['filename'] or 'Audio recording'
             if r['owner']==owner and r['folder']:
                 try:title=json.loads((Path(r['folder'])/'meeting_metadata.json').read_text()).get('meeting_title') or title
@@ -44,12 +44,12 @@ def snapshot(worker,owner):
             rows.append(dict(id=r['id'],key=r['id'],kind='audio',owner=r['owner'],title=title,
                 status='running' if r['state'] in ('transcribing','analyzing') else r['state'],stage=r['detail'] or 'Audio transcription',percent=r['percent'],created=r['created'],activity=r['updated']))
     with review.connection(worker.ROOT) as db:
-        for r in db.execute("SELECT t.key,t.id,t.status,t.created,m.owner,m.folder FROM tasks t JOIN meetings m ON m.id=t.id WHERE t.status IN ('queued','running','cancelled')"):
+        for r in db.execute("SELECT t.key,t.id,t.status,t.created,m.owner,m.folder FROM tasks t JOIN meetings m ON m.id=t.id WHERE t.status IN ('queued','running','stopping','cancelled')"):
             r=dict(r);title='Audio recap'
             if r['owner']==owner:
                 try:title=json.loads((Path(r['folder'])/'meeting_metadata.json').read_text()).get('meeting_title') or title
                 except (OSError,ValueError):pass
-            stage='Recap generation'
+            stage='Stopping recap generation' if r['status']=='stopping' else 'Recap generation'
             if r['owner']==owner and r['status']=='queued':
                 try:
                     waiting=json.loads((Path(r['folder'])/'review-work'/r['key']/'resource-wait.json').read_text())
@@ -83,7 +83,7 @@ def snapshot(worker,owner):
     positions={(r['kind'],r['key']):i+1 for i,r in enumerate(queued)}
     resources=memory();occupied=slot_busy(worker.ROOT)
     policy = operating_policy.decision(worker.ROOT)
-    running=any(r['status']=='running' for r in rows)
+    running=any(r['status'] in ('running','stopping') for r in rows)
     minimum=int(os.environ.get('NOTES_MIN_AVAILABLE_MB','8192')) if os.environ.get('SMARTINIS_NOTES_ENABLED')=='1' else 8192 if os.environ.get('SMARTINIS_RESEARCH_ENABLED')=='1' else None
     for r in rows:
         r['position']=positions.get((r['kind'],r['key']))
@@ -98,7 +98,7 @@ def snapshot(worker,owner):
             continue
         r['reason']=('Waiting for the running job to finish' if running else 'Processing slot is busy (possibly ingestion)' if occupied else 'Waiting for enough available memory' if row_minimum and resources['available_mb'] is not None and resources['available_mb']<row_minimum else 'Waiting for the worker to claim this job') if r['status']=='queued' else ''
     visible=[{k:v for k,v in r.items() if k!='owner'} for r in rows if r['owner']==owner]
-    visible.sort(key=lambda r:({'running':0,'queued':1,'needs_review':2,'cancelled':3}[r['status']],r['created']))
+    visible.sort(key=lambda r:({'running':0,'stopping':0,'queued':1,'needs_review':2,'cancelled':3}[r['status']],r['created']))
     return {'jobs':visible,'server_time':time.time(),'resources':resources,'slot_busy':occupied,'version':VERSION,
             'memory_admission':ram_admission.recent(worker.ROOT),
             'operating_policy':{'configured_mode':policy.configured_mode,
@@ -108,7 +108,9 @@ def audit(db,owner,kind,key):
     db.execute('CREATE TABLE IF NOT EXISTS traffic_events (sequence INTEGER PRIMARY KEY,owner TEXT NOT NULL,kind TEXT NOT NULL,task TEXT NOT NULL,action TEXT NOT NULL,created REAL NOT NULL)')
     db.execute('INSERT INTO traffic_events(owner,kind,task,action,created) VALUES (?,?,?,?,?)',(owner,kind,key,'cancel-waiting',time.time()))
 
-def cancel(worker,owner,kind,key):
+def cancel(worker,owner,kind,key,*,running=False):
+    if running and kind not in ('audio','meeting-recap'):
+        raise ValueError('This operation supports waiting cancellation only.')
     if kind=='research':
         if os.environ.get('SMARTINIS_RESEARCH_ENABLED')!='1':raise KeyError('Job not found')
         import research_jobs
@@ -118,6 +120,11 @@ def cancel(worker,owner,kind,key):
             db.execute('BEGIN IMMEDIATE')
             row=db.execute('SELECT state FROM jobs WHERE id=? AND owner=?',(key,owner)).fetchone()
             if not row:raise KeyError('Job not found')
+            if running:
+                if row['state']=='stopping':return
+                if row['state']!='transcribing':raise ValueError('This transcription is no longer running.')
+                db.execute("UPDATE jobs SET state='stopping',detail='Stopping audio processing' WHERE id=?",(key,))
+                return
             if row['state']=='cancelled':return
             if row['state']!='queued':raise ValueError('This job has already started or finished. Running jobs cannot be cancelled.')
             db.execute("UPDATE jobs SET state='cancelled',detail='Cancelled before processing; source retained',percent=NULL,updated=? WHERE id=? AND owner=? AND state='queued'",(time.time(),key,owner))
@@ -130,6 +137,11 @@ def cancel(worker,owner,kind,key):
         db.execute('BEGIN IMMEDIATE')
         row=db.execute('SELECT t.*,j.owner FROM '+table+' t JOIN '+jobs+' j ON j.id=t.id WHERE t.key=? AND j.owner=?',(key,owner)).fetchone()
         if not row:raise KeyError('Job not found')
+        if running:
+            if row['status']=='stopping':return
+            if row['status']!='running':raise ValueError('This recap is no longer running.')
+            db.execute("UPDATE tasks SET status='stopping' WHERE key=?",(key,))
+            return
         if row['status']=='cancelled':return
         if row['status']!='queued':raise ValueError('This job has already started or finished. Running jobs cannot be cancelled.')
         db.execute('UPDATE '+table+" SET status='cancelled' WHERE key=? AND status='queued'",(key,))

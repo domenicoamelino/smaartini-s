@@ -428,12 +428,15 @@ def route(handler, worker, method):
             handler.send(200,traffic_control.snapshot(worker,owner))
         elif suffix=='api/traffic' and method=='POST':
             obj=json.loads(handler.rfile.read(handler.length(4096)))
-            if not isinstance(obj,dict) or obj.get('action')!='cancel-waiting' or obj.get('acknowledge') is not True:raise AccessError(400,'Confirm cancellation of a waiting job.')
+            if not isinstance(obj,dict) or obj.get('action') not in ('cancel-waiting','stop-running') or obj.get('acknowledge') is not True:raise AccessError(400,'Confirm cancellation of a waiting job.')
             if not isinstance(obj.get('key'),str) or not 1<=len(obj['key'])<=200:raise AccessError(400,'Invalid task identity.')
-            try:traffic_control.cancel(worker,owner,obj.get('kind'),obj['key'])
+            running=obj['action']=='stop-running'
+            if running and obj.get('confirm_stop') is not True:
+                raise AccessError(400,'Confirm stopping the operation a second time.')
+            try:traffic_control.cancel(worker,owner,obj.get('kind'),obj['key'],running=running)
             except KeyError:raise AccessError(404,'Job not found.') from None
             except ValueError as exc:raise AccessError(409,str(exc)) from None
-            handler.send(200,{'message':'Waiting job cancelled. Source and previous revisions retained.'})
+            handler.send(200,{'message':'Stop requested. Waiting for cleanup.' if running else 'Waiting job cancelled. Source and previous revisions retained.'})
         elif method == 'GET' and suffix == 'api/meetings':
             query = parse_qs(path.query)
             offset = max(0, int(query.get('offset', ['0'])[0]))

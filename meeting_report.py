@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """MVP 2.2: local, evidence-linked transcript reports. Python 3.10+, stdlib only."""
+from contextvars import ContextVar
 import argparse
 import datetime as dt
 import hashlib
@@ -430,6 +431,9 @@ def validate(obj, sources, allowed, summary=False):
     return out
 
 
+recap_stop_check = ContextVar('recap_stop_check', default=lambda: None)
+
+
 class Ollama:
     def __init__(self, args, archive):
         self.args, self.archive, self.counter = args, archive, 0
@@ -482,8 +486,10 @@ class Ollama:
                 try:
                     admission_guard=getattr(self.args,'admission_guard',None)
                     if admission_guard:admission_guard()
+                    recap_stop_check.get()()
                     with self.request("/api/chat", body) as r:
                         for line in r:
+                            recap_stop_check.get()()
                             if time.monotonic() - started > self.args.timeout:
                                 raise ReportError("Request exceeded total time limit")
                             msg = json.loads(line)

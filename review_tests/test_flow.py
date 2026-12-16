@@ -118,3 +118,19 @@ class GeneratorChecks(unittest.TestCase):
             self.assertFalse(options[0]['vad_filter']);self.assertIsNone(options[0]['language']);self.assertTrue(options[0]['multilingual'])
 
 if __name__=='__main__':unittest.main()
+
+class SpeakerIdentificationTests(unittest.TestCase):
+    def test_samples_and_names_exclude_uncertain_turns_and_preserve_manual_identity(self):
+        import meeting_flow
+        clear = {'start':0,'end':6,'text':'This is my sample.','speaker':'SPEAKER_00','speaker_status':'assigned'}
+        mixed = dict(clear, start=6, end=9, asr_uncertain=True)
+        manual = dict(clear, start=9, end=13, speaker_name='Pat', speaker_confirmed=True)
+        transcript = {'segments':[clear,mixed,manual]}
+        self.assertEqual(len(meeting_flow.speaker_examples(transcript)['SPEAKER_00']), 2)
+        meeting_flow.apply_speaker_names(transcript, {'SPEAKER_00':'Alex'})
+        self.assertEqual(clear['speaker_name'], 'Alex')
+        self.assertNotIn('speaker_name', mixed)
+        self.assertEqual(manual['speaker_name'], 'Pat')
+        meeting_flow.apply_speaker_names(transcript, {})
+        self.assertNotIn('speaker_confirmed', clear)
+        self.assertEqual(manual['speaker_name'], 'Pat')

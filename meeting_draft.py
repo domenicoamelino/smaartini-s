@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 import meeting_report as report
+from meeting_recap_format import FORMATS
 import meeting_flow as flow
 import meeting_recovery as recovery
 import recap_resources as resources
@@ -33,7 +34,7 @@ Distinguish completed work from new actions, suggestions from decisions, invitat
 and conditional escalation or project pauses from executed decisions. Do not invent causal dependencies.
 Consolidate topics across the whole meeting and preserve later qualifications. Keep time-for-time, payment,
 after-hours and hardware exceptions when discussed. Do not infer owners from anonymous I/we/you or adjacency.
-Only individually confirmed speakers establish identity; cluster names are estimates. Unconfirmed speakers must remain anonymous. Never infer their names from a meeting title, attendee list, greetings, pronouns, turn order or adjacency. Use neutral phrasing and do not merge different participants' personal backgrounds. Policy descriptions do not establish that implementation work is completed. An action owner needs
+In timestamped source notes a speaker marker applies to the turn that follows it, never the previous turn. An explicit first-person commitment belongs to that turn's identified speaker. Only reviewer-confirmed names establish identity; unreviewed cluster labels are estimates. Unconfirmed speakers must remain anonymous. Never infer their names from a meeting title, attendee list, greetings, pronouns, turn order or adjacency. Use neutral phrasing and do not merge different participants' personal backgrounds. Policy descriptions do not establish that implementation work is completed. An action owner needs
 explicit support. Keep uncertainty, conflicting numbers and unclear names qualified or omit them.
 User-corrected source overrides prior drafts. Preserve prior human recap edits only where consistent with the
 latest reviewed source. Exclude personal chatter, screen navigation, excluded turns and post-meeting material.
@@ -43,15 +44,21 @@ unvalidated source IDs, hyperlinks or claims that this text is approved. Return 
 
 def records(payload):
     groups={}
+    has_confirmed = any(row.get('speaker_confirmed') and row.get('speaker_name')
+                        and not row.get('excluded_from_recap') for row in payload['transcript']['segments'])
     for s in payload['transcript']['segments']:
         if s.get('excluded_from_recap'):continue
         minute=int(s['start'])//60
         suffix=[]
-        if s.get('speaker_confirmed'):suffix.append('Confirmed speaker: '+s.get('speaker_name','Unknown'))
         if s.get('user_corrected'):suffix.append('User-corrected wording')
         if s.get('review_note'):suffix.append('Review note: '+s['review_note'])
         if flow.warnings(s):suffix.append('Uncertain recognition; do not guess missing facts')
         text=s['text']+(' ['+'; '.join(suffix)+']' if suffix else '')
+        if s.get('speaker_confirmed') and s.get('speaker_name'):
+            text = '[' + s['speaker_name'] + ' speaks] ' + text
+        elif has_confirmed:
+            text = '[Unconfirmed speaker] ' + text
+
         groups.setdefault(minute,[]).append(text)
     return [{'minute':f'{k//60:02d}:{k%60:02d}:00','text':' '.join(v)} for k,v in sorted(groups.items())]
 
@@ -151,6 +158,9 @@ def _generate(payload,archive):
     base={'meeting':{k:metadata[k] for k in ('meeting_date','report_language') if k in metadata},'user_feedback':payload.get('feedback',''),
           'ai_instructions_for_this_attempt_only':instructions,
           'prior_reviewed_recap':payload.get('authoritative_recap') or ''}
+    presentation = FORMATS[metadata.get('meeting_type', 'general')]
+    if presentation:
+        base['recap_presentation'] = presentation + ' Include only categories supported by the source.'
     # Keep prior human text bounded, not a silent source truncation.
     if len(base['prior_reviewed_recap'])>12000:
         raise ValueError('Prior human recap exceeds the review context allowance; shorten it before regenerating')
@@ -198,6 +208,9 @@ def _generate(payload,archive):
                     'type':'object','additionalProperties':False,'required':['topic_ids','text'],
                     'properties':{'topic_ids':{'type':'array','minItems':1,'items':{'type':'string','enum':sorted(expected)}},
                                   'text':{'type':'string','minLength':1,'maxLength':50000}}}}}}
+        if presentation:
+            stage_system += (' Apply recap_presentation to the layout and emphasis. '
+                             'Preserve every required topic and keep unsupported categories out.')
         def invoke(prompt,label):
             if resource_plan:resources.admit(resource_plan,args.url)
             out=client.generate(prompt,label,stage_system,schema=active_schema)

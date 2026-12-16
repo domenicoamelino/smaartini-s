@@ -84,6 +84,10 @@ def recover():
         import notes_store
         notes_store.recover(ROOT)
     with connect() as c:
+        stopped = [dict(row) for row in c.execute("SELECT * FROM jobs WHERE state='stopping'")]
+    for job in stopped:
+        finish_stopped_audio(job)
+    with connect() as c:
         c.execute("UPDATE jobs SET state='queued',detail='Restarted; queued for a fresh processing attempt',updated=? WHERE state IN ('transcribing','analyzing')", (time.time(),))
         c.execute("UPDATE jobs SET state='waiting_upload',detail='Upload interrupted; choose the file again',updated=? WHERE state='uploading'", (time.time(),))
 
@@ -98,7 +102,7 @@ def update(jid, **values):
     with UPDATE_LOCK:
         values["updated"] = time.time()
         with connect() as c:
-            c.execute("UPDATE jobs SET " + ",".join(k + "=?" for k in values) + " WHERE id=?", [*values.values(), jid])
+            c.execute("UPDATE jobs SET " + ",".join(k + "=?" for k in values) + " WHERE id=? AND state!='stopping'", [*values.values(), jid])
         job = get_job(jid)
         if job and job["folder"]:
             report.save(Path(job["folder"]) / "job.json", public(job))
@@ -124,11 +128,54 @@ def create_session(owner, request_key, audio_language="auto", mixed_languages=Fa
     return {**public(row), "upload_token": row["token"]}
 
 
+def finish_stopped_audio(job):
+    import shutil
+    folder = Path(job['folder'])
+    root = Path(ROOT).resolve()
+    if (folder.parent.resolve() != root or folder.resolve() != root/folder.name
+            or not folder.name.startswith('processed-') or not folder.name.endswith('_'+job['id'])):
+        raise ValueError('Unsafe audio cleanup path')
+    original = folder/'transcript.original.json'
+    cached = folder/'asr'/'transcript.json'
+    checkpoint = original if original.is_file() else cached
+    if checkpoint.is_file():
+        transcript = json.loads(checkpoint.read_text(encoding='utf-8'))
+        transcript['workflow'] = 'review-first/1'
+        report.save(folder/'transcript.original.json', transcript)
+        report.save(folder/'transcript.json', transcript)
+        report.atomic(folder/'transcript.md', report.transcript_md(report.load_source(folder/'transcript.json')[2]))
+        report.atomic(folder/'report.md', 'Transcript ready for review.\n')
+        for path in [folder/'diarization.json', folder/'diarization.log', *folder.glob('diarization-pending-*.json')]:
+            path.unlink(missing_ok=True)
+        with connect() as db:
+            db.execute("UPDATE jobs SET state='completed',detail='Stopped after transcription; transcript kept',percent=100,updated=? WHERE id=? AND state='stopping'",
+                       (time.time(),job['id']))
+        review.ensure(ROOT,get_job(job['id']))
+    else:
+        if folder.exists():
+            shutil.rmtree(folder)
+        with connect() as db:
+            db.execute("UPDATE jobs SET state='cancelled',folder=NULL,filename=NULL,detail='Stopped; unfinished upload removed',percent=NULL,updated=? WHERE id=? AND state='stopping'",
+                       (time.time(),job['id']))
+
+
+class AudioStop:
+    def __init__(self,jid):
+        self.jid = jid
+
+    def is_set(self):
+        return STOP.is_set() or get_job(self.jid)['state'] == 'stopping'
+
+    def wait(self,seconds):
+        return STOP.wait(seconds) or self.is_set()
+
+
 def process(job):
     jid = job["id"]
     folder = Path(job["folder"])
     audio = folder / ("audio" + Path(job["filename"]).suffix.lower())
     old_log = report.log
+    stop = AudioStop(jid)
     try:
         update(jid, state="transcribing", detail="Loading multilingual Whisper model", percent=None, error=None)
         metadata_path = folder / "meeting_metadata.json"
@@ -142,7 +189,7 @@ def process(job):
                 update(jid, detail="Using the completed cached transcript; no ASR rerun", percent=99)
         transcript = asr.transcribe(audio, 'turbo', folder/'asr',
                     threads=int(os.environ.get('WHISPER_THREADS','8')),
-                    profile='speech-preserving', progress=asr_progress, stop=STOP)
+                    profile='speech-preserving', progress=asr_progress, stop=stop)
         transcript['workflow'] = 'review-first/1'
         segments = transcript['segments']
         report.save(folder/'transcript.json', transcript)
@@ -156,7 +203,7 @@ def process(job):
             report.save(folder / "transcript.raw.json", transcript)
             update(jid, detail="Identifying different speakers on CPU; recap will follow", percent=None)
             try:
-                result = speakers.run(audio, folder, metadata, transcript["audio_duration_seconds"], STOP,
+                result = speakers.run(audio, folder, metadata, transcript["audio_duration_seconds"], stop,
                                       lambda message: update(jid, detail=message, percent=None))
                 aligned = speakers.align_words(segments, result['turns'], result['exclusive_turns'])
                 if not result['turns']:
@@ -184,6 +231,8 @@ def process(job):
         report.atomic(folder/'transcript.md', report.transcript_md(report.load_source(folder/'transcript.json')[2]))
         report.atomic(folder/'report.md', 'Transcript ready for review. Confirm it in the dashboard to generate your recap.\n')
         update(jid, state="completed", detail="Transcript ready — review and confirm it to generate the recap" + (". "+speaker_warning if speaker_warning else ""), percent=100)
+        if get_job(jid)['state'] == 'stopping':
+            raise InterruptedError('Audio stop requested')
         review.ensure(ROOT, get_job(jid))
         review.notice(ROOT, 'transcript-ready:'+jid, job['owner'], jid, 'Transcript ready for review: '+metadata.get('meeting_title',job.get('filename','Meeting')))
     except InterruptedError:
@@ -191,11 +240,14 @@ def process(job):
     except speakers.Interrupted:
         update(jid, state="queued", detail="Interrupted during speaker separation; queued for restart", percent=None)
     except Exception as e:
-        old_log(f"Job {jid} failed: {e}")
-        update(jid, state="failed", detail="Processing failed; source and partial results retained", percent=None, error=str(e)[:1500])
-        review.notice(ROOT, 'failed:'+jid, job['owner'], jid, 'Meeting processing failed; source retained')
+        if get_job(jid)['state'] != 'stopping':
+            old_log(f"Job {jid} failed: {e}")
+            update(jid, state="failed", detail="Processing failed; source and partial results retained", percent=None, error=str(e)[:1500])
+            review.notice(ROOT, 'failed:'+jid, job['owner'], jid, 'Meeting processing failed; source retained')
     finally:
         report.log = old_log
+        if get_job(jid)['state'] == 'stopping':
+            finish_stopped_audio(job)
 
 
 def worker_step():

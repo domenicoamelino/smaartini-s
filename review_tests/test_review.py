@@ -66,6 +66,42 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(ingestion.IngestionError): ingestion.document(self.folder,self.root)
         with self.assertRaises(review.Conflict): self.action('approve',revision=2)
 
+    def test_transcript_confirmation_carries_format_and_names_to_the_recap(self):
+        before = (self.folder/'transcript.json').read_bytes()
+        result = self.action('transcript-confirm', confirm_review=True, detail_level='short',
+                             meeting_type='interview', speaker_names={'SPEAKER_00':'Alex'})
+        captured = []
+        def generate(payload, archive):
+            captured.append(payload)
+            return '# Reviewed draft\n'
+        self.assertTrue(review.process_next(self.root, generate))
+        task = captured[0]
+        self.assertEqual(task['detail_level'], 'short')
+        self.assertEqual(task['metadata']['meeting_type'], 'interview')
+        self.assertEqual(task['transcript']['segments'][0]['speaker_name'], 'Alex')
+        self.assertTrue(task['transcript']['segments'][0]['speaker_confirmed'])
+        self.assertFalse(task['transcript']['segments'][1].get('speaker_confirmed'))
+        self.assertEqual((self.folder/'transcript.json').read_bytes(), before)
+        self.assertEqual(review.view(self.root,self.job['id'],'alice')['meeting_type'], 'interview')
+        self.assertEqual(result['review_state'], 'revising')
+
+    def test_running_recap_stop_keeps_approved_content(self):
+        import traffic_control
+        self.action('approve')
+        previous = ingestion.document(self.folder,self.root)['sha256']
+        result = self.action('regenerate')
+        key = result['task']
+        def generate(payload, archive):
+            (archive/'partial.md').write_text('unfinished')
+            traffic_control.cancel(worker,'alice','meeting-recap',key,running=True)
+            return 'This draft must never be published.'
+        self.assertTrue(review.process_next(self.root,generate))
+        self.assertFalse((self.folder/'review-work'/key).exists())
+        self.assertEqual(ingestion.document(self.folder,self.root)['sha256'],previous)
+        view = review.view(self.root,self.job['id'],'alice')
+        self.assertEqual(view['revision'],1)
+        self.assertIsNone(view['pending'])
+
     def test_feedback_corrections_background_recovery(self):
         self.action('correct',segment='S000002',content='I lived there until age 27.',request_key='correction1')
         self.assertTrue(ingestion.worker_busy(self.root))

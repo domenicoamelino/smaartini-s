@@ -254,11 +254,22 @@ async function loadList() {
 }
 function openRecord(item){if(['notes','text'].includes(item.kind)){location.href=base+'?view='+item.kind+'#'+encodeURIComponent(item.id);}else navigate(item.id);}
 $('kind-filter').addEventListener('change',()=>{offset=0;loadList().catch(error=>notice(error.message,true));});
-function draft() {
+function speakerNames() {
   const mapping = {};
-  for (const input of $('speakers').querySelectorAll('input')) if (input.value.trim()) mapping[input.dataset.label] = input.value.trim();
+  for (const input of $('speakers').querySelectorAll('input')) {
+    if (input.value.trim()) mapping[input.dataset.label] = input.value.trim();
+  }
+  return mapping;
+}
+function speakersDirty() {
+  const saved = selected?.review?.speaker_mapping || {};
+  const names = speakerNames();
+  return [...new Set([...Object.keys(saved), ...Object.keys(names)])].some(key => saved[key] !== names[key]);
+}
+function draft() {
   return {content: $('recap').value, metadata: {meeting_title: $('title').value.trim(), meeting_date: $('date').value,
-    participants: $('people').value.split(',').map(name => name.trim()).filter(Boolean)}, mapping};
+    participants: $('people').value.split(',').map(name => name.trim()).filter(Boolean)},
+    mapping: selected?.review?.speaker_mapping || {}};
 }
 function recapDirty() { return !!selected?.review && JSON.stringify(draft()) !== original; }
 function dirty() { return recapDirty() || transcriptDirty(); }
@@ -290,15 +301,40 @@ async function openMeeting(id) {
   $('edit-title').hidden = !data.review;
   if (!data.review) { original = ''; return; }
   const value = data.review;
+  $('meeting-type').value = value.meeting_type || 'general';
   $('recap-detail').value = value.pending_detail_level || value.detail_level || 'short';
   $('recap').value = value.report; renderText($('recap-preview'), value.report);
   $('recap-label').hidden = true; $('recap-preview').hidden = false; $('toggle-edit').textContent = 'Edit recap';
   $('title').value = value.metadata.meeting_title || ''; $('date').value = value.metadata.meeting_date || '';
   $('people').value = (value.metadata.participants || []).join(', '); setupTranscript(value);
+  $('speaker-player').pause();
+  $('speaker-player').hidden = true;
   $('changes').textContent = value.changes || 'This is the first revision.'; $('speakers').replaceChildren();
   for (const label of value.speakers) {
     const holder = element('label', label), input = document.createElement('input'); input.dataset.label = label;
-    input.maxLength = 100; input.value = value.speaker_mapping[label] || ''; input.placeholder = 'Leave unnamed until confirmed'; input.addEventListener('input', updateButtons); holder.append(input); $('speakers').append(holder);
+    input.maxLength = 100; input.value = value.speaker_mapping[label] || ''; input.placeholder = 'Leave unnamed until confirmed'; input.addEventListener('input', updateButtons); holder.append(input);
+    const card = element('article', undefined, 'document-paragraph');
+    card.append(holder);
+    const clips = value.speaker_examples?.[label] || [];
+    for (const clip of clips) {
+      const row = element('p');
+      const range = timeLabel(clip.start) + '–' + timeLabel(clip.end);
+      const play = element('button', '▶ Play', 'secondary');
+      play.setAttribute('aria-label', 'Play excerpt for ' + label + ' at ' + range);
+      play.disabled = !value.audio_url;
+      play.addEventListener('click', () => {
+        const player = $('speaker-player');
+        player.pause();
+        player.hidden = false;
+        player.dataset.clipEnd = clip.end;
+        player.src = value.audio_url + '#t=' + clip.start + ',' + clip.end;
+        player.play().catch(() => notice('Press play on the speaker recording.'));
+      });
+      row.append(play, document.createTextNode(' ' + range + ' ' + clip.text));
+      card.append(row);
+    }
+    if (!clips.length) card.append(element('p','No clear examples for this label.','hint'));
+    $('speakers').append(card);
   }
   if (!value.speakers.length) $('speakers').append(element('p', 'No assigned speaker labels in this transcript.', 'hint'));
   $('history').replaceChildren();
@@ -418,7 +454,7 @@ $('vocabulary-form').addEventListener('submit', event => {
   updateVocabulary({action:'suggest', observed, replacement:$('vocabulary-replacement').value.trim(),
                     previous:previousSuggestion?.observed === observed ? previousSuggestion.replacement : null});
 });
-function selectTab(name) { for (const tab of ['recap', 'transcript', 'details', 'acronyms', 'history']) { $('tab-' + tab).setAttribute('aria-selected', tab === name ? 'true' : 'false'); $('panel-' + tab).hidden = tab !== name; } }
+function selectTab(name) { for (const tab of ['recap', 'transcript', 'speakers', 'details', 'acronyms', 'history']) { $('tab-' + tab).setAttribute('aria-selected', tab === name ? 'true' : 'false'); $('panel-' + tab).hidden = tab !== name; } }
 function navigate(id = '') {
   if (dirty() && !confirm('Discard your unsaved edits? The last saved revision will remain unchanged.')) return;
   original = ''; selected = null;
@@ -474,7 +510,7 @@ $('confirm-approval').addEventListener('click', async () => {
   finally { busy = false; $('confirm-approval').disabled = false; updateButtons(); }
 });
 $('toggle-edit').addEventListener('click', () => { const edit = $('recap-label').hidden; if (!edit) renderText($('recap-preview'), $('recap').value); $('recap-label').hidden = !edit; $('recap-preview').hidden = edit; $('toggle-edit').textContent = edit ? 'Preview text' : 'Edit recap'; if (edit) $('recap').focus(); });
-for (const name of ['recap', 'transcript', 'details', 'acronyms', 'history']) $('tab-' + name).addEventListener('click', () => { selectTab(name); if (name === 'acronyms') loadVocabulary(); });
+for (const name of ['recap', 'transcript', 'speakers', 'details', 'acronyms', 'history']) $('tab-' + name).addEventListener('click', () => { selectTab(name); if (name === 'acronyms') loadVocabulary(); });
 for (const id of ['recap', 'title', 'date', 'people']) $(id).addEventListener('input', updateButtons);
 $('back').addEventListener('click', () => navigate());
 $('refresh').addEventListener('click', () => loadList().catch(error => notice(error.message, true)));
@@ -491,7 +527,7 @@ setInterval(() => { if ($('login').hidden && !document.hidden && !busy) { if (!s
 
 let editedTurns = new Map(), transcriptOriginal = '', allTurns = [];
 function timeLabel(seconds) { return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0'); }
-function transcriptDirty() { return !!selected?.review && (editedTurns.size > 0 || $('meeting-end').value !== transcriptOriginal); }
+function transcriptDirty() { return !!selected?.review && (editedTurns.size > 0 || speakersDirty() || $('meeting-end').value !== transcriptOriginal); }
 function setupTranscript(value) {
   editedTurns = new Map(); allTurns = value.document_blocks || [];
   $('meeting-end').value = value.meeting_end_seconds == null ? '' : timeLabel(value.meeting_end_seconds);
@@ -503,9 +539,11 @@ function setupTranscript(value) {
 }
 function transcriptButtons() {
   const locked = busy || !!selected?.review?.pending;
+  $('save-speakers').disabled = locked || !speakersDirty() || recapDirty();
   $('save-transcript').disabled = locked || !transcriptDirty() || recapDirty();
   $('generate-recap').disabled = locked || !$('confirm-transcript').checked || recapDirty();
   $('regenerate-recap').disabled=locked || dirty() || !selected?.review?.transcript_reviewed;
+  $('meeting-type').disabled=locked;
   $('recap-detail').disabled=locked; $('recap-instructions').disabled=locked;
   $('retry-recap').hidden = !selected?.meeting?.review_error;
   $('retry-recap').disabled = locked || dirty();
@@ -573,12 +611,18 @@ async function saveTranscript(action) {
   if (value) { const match = /^(\d+):([0-5]\d)$/.exec(value); if (!match) { notice('Enter the meeting end as minutes:seconds, for example 18:30.',true); return; } end = Number(match[1])*60+Number(match[2]); }
   if (editedTurns.size > 500) { notice('Save up to 500 edited paragraphs at once.',true); return; }
   busy = true; updateButtons();
-  try { const id = selected.meeting.id; const data = await api('meetings/'+id, {action,revision:selected.review.revision,blocks:Object.fromEntries(editedTurns),meeting_end_seconds:end,confirm_review:$('confirm-transcript').checked,detail_level:$('recap-detail').value,ai_instructions:$('recap-instructions').value});
+  try { const id = selected.meeting.id; const data = await api('meetings/'+id, {action,revision:selected.review.revision,blocks:Object.fromEntries(editedTurns),meeting_end_seconds:end,confirm_review:$('confirm-transcript').checked,detail_level:$('recap-detail').value,meeting_type:$('meeting-type').value,...(speakersDirty() || action === 'transcript-confirm' ? {speaker_names:speakerNames()} : {}),ai_instructions:$('recap-instructions').value});
     if (action === 'regenerate' || action === 'transcript-confirm') $('recap-instructions').value='';
     original=''; await openMeeting(id); notice(data.message);
   } catch(error) { notice(error.message + ' Your unsaved edits remain here.',true); }
   finally { busy=false;updateButtons(); }
 }
+$('speaker-player').addEventListener('timeupdate', event => {
+  const player = event.currentTarget;
+  const end = Number(player.dataset.clipEnd);
+  if (Number.isFinite(end) && player.currentTime >= end) player.pause();
+});
+$('save-speakers').addEventListener('click',()=>saveTranscript('transcript-save'));
 $('save-transcript').addEventListener('click',()=>saveTranscript('transcript-save'));
 $('generate-recap').addEventListener('click',()=>saveTranscript('transcript-confirm'));
 $('regenerate-recap').addEventListener('click',()=>saveTranscript('regenerate'));

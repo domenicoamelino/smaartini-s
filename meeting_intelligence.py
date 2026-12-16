@@ -10,6 +10,7 @@ import time
 from urllib.parse import urlparse
 
 import meeting_report as report
+from meeting_recap_format import FORMATS
 from meeting_vocabulary import Vocabulary
 
 KINDS = ('update', 'decision', 'proposal', 'action', 'risk', 'question')
@@ -299,7 +300,7 @@ def render(groups, findings, verdicts, sources):
 
 
 
-def explanatory_sections(groups, findings, verdicts, sources, ask, detail):
+def explanatory_sections(groups, findings, verdicts, sources, ask, detail, presentation=''):
     """Expand only retained material, then check the new prose against the transcript."""
     retained = retained_findings(verdicts)
     packets = []
@@ -393,6 +394,8 @@ def explanatory_sections(groups, findings, verdicts, sources, ask, detail):
         'Use no titles, headings, lists, timestamp strings, or cross-references in the paragraph text. '
         'Return {"sections":[{"id":"N1","paragraphs":[{"text":"prose","ids":["F1"]}]}]}.'
     )
+    if presentation:
+        instruction += ' Presentation emphasis: ' + presentation + ' Use only supplied findings.'
     audit = (
         'Independently audit each written topic against its source excerpts and verified findings. Return true '
         'only if all material findings and their qualifications appear, all additional explanations are expressly '
@@ -464,7 +467,7 @@ def recorded_responses(archive, settings):
             continue
     return answers
 
-def run(transcript, archive, client, vocabulary=None, owner=None, language='English', detail='medium', emphasis=''):
+def run(transcript, archive, client, vocabulary=None, owner=None, language='English', detail='medium', emphasis='', meeting_type='general'):
     """Build the recap and an auditable record of all verification decisions."""
     archive = Path(archive)
     archive.mkdir(parents=True, exist_ok=True)
@@ -601,7 +604,7 @@ def run(transcript, archive, client, vocabulary=None, owner=None, language='Engl
     report.save(archive/'verification.json', verdicts)
     if not any(v['status'] in ('supported', 'disputed') for v in verdicts.values()):
         raise ValueError('No findings passed transcript verification')
-    recap, narrative_metrics = explanatory_sections(groups, by_id, verdicts, sources, ask, detail)
+    recap, narrative_metrics = explanatory_sections(groups, by_id, verdicts, sources, ask, detail, FORMATS[meeting_type])
     report.save(archive/'narrative.json', narrative_metrics)
     report.save(archive/'metrics.json', {
         'candidate_findings':len(findings), 'rejected_extractions':len(rejected),
@@ -642,7 +645,8 @@ def generate(payload, archive, vocabulary=None, owner=None, url=None):
     try:
         return run(payload['transcript'], archive, ollama, vocabulary, owner,
                    payload.get('metadata', {}).get('report_language','English'),
-                   payload.get('detail_level','medium'), payload.get('ai_instructions',''))
+                   payload.get('detail_level','medium'), payload.get('ai_instructions',''),
+                   payload.get('metadata', {}).get('meeting_type', 'general'))
     except RuntimeError as error:
         if worker_request and isinstance(error, resources.ResourceWait):
             resources.release(args.model, url)

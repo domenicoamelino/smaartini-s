@@ -30,6 +30,41 @@ def warnings(row):
     return reasons
 
 
+def speaker_examples(transcript):
+    by_label = {}
+    for row in transcript['segments']:
+        if (row.get('speaker_status') == 'assigned' and row.get('speaker')
+                and not row.get('excluded_from_recap') and not row.get('asr_uncertain')
+                and row['end'] - row['start'] >= 1 and row['text'].strip()
+                and not row.get('speaker_name_excluded')):
+            by_label.setdefault(row['speaker'], []).append(row)
+    samples = {}
+    for label, rows in by_label.items():
+        rows.sort(key=lambda row: row['start'])
+        size = math.ceil(len(rows)/3)
+        clips = []
+        for offset in range(0, len(rows), size):
+            row = max(rows[offset:offset+size], key=lambda row: min(row['end']-row['start'], 12))
+            clips.append({'start':row['start'], 'end':min(row['end'], row['start']+15),
+                          'text':row['text'][:320]})
+        samples[label] = clips
+    return samples
+
+
+def apply_speaker_names(transcript, mapping):
+    for row in transcript['segments']:
+        from_label = row.get('speaker_name_source') == 'reviewed_cluster'
+        if row.get('speaker_confirmed') and not from_label:
+            continue
+        name = mapping.get(row.get('speaker'))
+        if (name and row.get('speaker_status') == 'assigned' and not row.get('asr_uncertain')
+                and not row.get('speaker_name_excluded')):
+            row.update(speaker_name=name, speaker_confirmed=True, speaker_name_source='reviewed_cluster')
+        elif from_label:
+            for field in ('speaker_name', 'speaker_confirmed', 'speaker_name_source'):
+                row.pop(field, None)
+
+
 def turns(transcript):
     out=[]
     cut=transcript.get('meeting_end_seconds')
@@ -108,9 +143,13 @@ def _edit_row(row,edit):
             name=edit['confirmed_speaker']
             if not isinstance(name,str) or len(name)>100 or any(ord(c)<32 for c in name):
                 raise ValueError('Confirmed speaker must be a name of up to 100 characters, or blank')
-            if name.strip():
+            if name.strip() and (name.strip() != row.get('speaker_name') or not row.get('speaker_confirmed')):
+                row.pop('speaker_name_source', None)
+                row.pop('speaker_name_excluded', None)
                 row.update(speaker_name=name.strip(),speaker_confirmed=True,speaker_status='user_confirmed')
-            elif row.get('speaker_confirmed'):
+            elif not name.strip() and row.get('speaker_confirmed'):
+                row.pop('speaker_name_source', None)
+                row['speaker_name_excluded'] = True
                 row.pop('speaker_name',None);row.pop('speaker_confirmed',None)
                 row['speaker_status']='assigned' if row.get('speaker') else 'uncertain'
         if 'text' in edit:

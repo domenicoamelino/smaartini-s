@@ -91,6 +91,27 @@ class IntelligenceTests(unittest.TestCase):
             self.assertEqual(intelligence.run(SOURCE,path/'run',fresh,vocabulary,'alice'),recap)
             self.assertEqual(fresh.stages,[])
 
+    def test_meeting_type_changes_only_the_writing_prompt(self):
+        class CapturingModel(FixtureModel):
+            def __init__(self):
+                super().__init__()
+                self.prompts = {}
+            def generate(self, prompt, stage, system):
+                self.prompts[stage] = prompt
+                return super().generate(prompt, stage, system)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            general, interview = CapturingModel(), CapturingModel()
+            intelligence.run(SOURCE, path/'general', general)
+            intelligence.run(SOURCE, path/'interview', interview, meeting_type='interview')
+            self.assertEqual(list(general.prompts), list(interview.prompts))
+            for stage, prompt in general.prompts.items():
+                if stage.startswith('Stage 4 explanatory writing'):
+                    self.assertIn('questions, answers', interview.prompts[stage])
+                else:
+                    self.assertEqual(prompt, interview.prompts[stage])
+
     def test_unaudited_expansion_falls_back_to_verified_findings(self):
         class RejectingWriter(FixtureModel):
             def generate(self,prompt,stage,system):

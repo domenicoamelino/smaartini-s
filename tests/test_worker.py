@@ -108,6 +108,28 @@ class Tests(unittest.TestCase):
         self.assertEqual(json.loads((Path(job["folder"]) / "audio_source.json").read_text())["meeting_date"], "2026-10-22")
         self.assertEqual(json.loads((Path(job["folder"]) / "meeting_metadata.json").read_text())["participants"], ["Alice"])
 
+    def test_stopped_audio_cleans_only_unfinished_upload_or_keeps_checkpoint(self):
+        for completed in (False, True):
+            with self.subTest(completed=completed):
+                session = w.create_session('alice',f'stop-{completed}')
+                self.assertEqual(self.upload(session)[0],202)
+                job = w.get_job(session['id'])
+                folder = Path(job['folder'])
+                if completed:
+                    w.report.save(folder/'transcript.original.json',{'segments':[
+                        {'start':0,'end':2,'text':'Completed speech.'}
+                    ]})
+                    (folder/'diarization.log').write_text('unfinished')
+                w.update(job['id'],state='transcribing')
+                import traffic_control
+                traffic_control.cancel(w,'alice','audio',job['id'],running=True)
+                w.recover()
+                self.assertEqual(w.get_job(job['id'])['state'],'completed' if completed else 'cancelled')
+                self.assertEqual(folder.exists(),completed)
+                if completed:
+                    self.assertTrue((folder/'transcript.json').exists())
+                    self.assertFalse((folder/'diarization.log').exists())
+
     def test_restart_recovery(self):
         s = self.session()
         self.upload(s)

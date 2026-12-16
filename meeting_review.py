@@ -12,6 +12,7 @@ import time
 import uuid
 
 import meeting_report as report
+from meeting_recap_format import meeting_type
 import meeting_flow as flow
 import meeting_recovery as recovery
 import recap_resources as resources
@@ -69,6 +70,9 @@ def recover(root):
         c.execute("UPDATE tasks SET status='queued' WHERE status='running'")
         # Ambiguous delivery must not be blindly resent after a crash.
         c.execute("UPDATE notices SET status='uncertain' WHERE status='sending'")
+        for task in c.execute("SELECT * FROM tasks WHERE status='stopping'").fetchall():
+            meeting = c.execute('SELECT * FROM meetings WHERE id=?',(task['id'],)).fetchone()
+            finish_stopped_recap(root,c,task,meeting)
         for row in c.execute('SELECT * FROM meetings'):
             state = _state(row['folder'])
             current = json.loads(c.execute('SELECT payload FROM revisions WHERE id=? AND revision=?', (row['id'],row['current'])).fetchone()[0])
@@ -119,6 +123,7 @@ def _publish(c, meeting, content, transcript, metadata, feedback, mapping, edits
     directory.mkdir(parents=True, mode=0o700)
     approved_metadata = {'meeting_title': metadata.get('meeting_title'), 'meeting_date': metadata.get('meeting_date'),
                          'participants': metadata.get('participants', []), 'report_language': metadata.get('report_language', 'English')}
+    approved_metadata['meeting_type'] = meeting_type(metadata.get('meeting_type', 'general'))
     knowledge = ('# Reviewed meeting recap\n\nTitle: ' + report.clean(approved_metadata['meeting_title'] or 'Not provided')
                  + '\nDate: ' + str(approved_metadata['meeting_date'] or 'Not provided')
                  + '\nParticipants (user-provided): ' + report.clean(', '.join(approved_metadata['participants']) or 'Not provided')
@@ -219,7 +224,9 @@ def view(root, jid, owner):
             WHERE t.id=? ORDER BY a.started_at DESC,a.task_key,a.attempt DESC LIMIT 20
             """, (jid,))]
         pending_task=c.execute('SELECT payload FROM tasks WHERE key=? AND id=?',(meeting['pending'],jid)).fetchone() if meeting['pending'] else None
-        pending_detail=json.loads(pending_task['payload']).get('detail_level','short') if pending_task else None
+        pending = json.loads(pending_task['payload']) if pending_task else None
+        pending_detail = pending.get('detail_level','short') if pending else None
+        selected_metadata = pending.get('metadata', metadata) if pending else metadata
         # Recovery is source-bound: never splice an old attempt into a newer
         # transcript revision. Older diagnostics remain visible in history.
         current_attempt=next((item for item in attempts if item['base_revision']==meeting['current'] and item['status']=='failed'),None)
@@ -231,7 +238,9 @@ def view(root, jid, owner):
                 'recap_ready': payload.get('recap_ready', True),
                 'detail_level':payload.get('detail_level','short'),
                 'pending_detail_level':pending_detail,
+                'meeting_type':selected_metadata.get('meeting_type', 'general'),
                 'document_blocks':flow.document_blocks(transcript),
+                'speaker_examples':flow.speaker_examples(transcript),
                 'generation_attempts':[{k:v for k,v in item.items() if k!='notes'} for item in attempts],
                 'queue_attempts':queue_attempts,
                 'recovered_draft':recovery.recovery_text(current_attempt),
@@ -268,10 +277,20 @@ def act(root, jid, owner, obj):
         metadata = json.loads((directory/'meeting_metadata.json').read_text(encoding='utf-8'))
         mapping, edits = payload['speaker_mapping'], payload['turn_corrections']
         if 'detail_level' not in obj:detail_level=payload.get('detail_level','short')
+        if action in ('transcript-save', 'transcript-confirm', 'regenerate') and 'meeting_type' in obj:
+            metadata['meeting_type'] = meeting_type(obj['meeting_type'])
         if action in ('transcript-save', 'transcript-confirm'):
             if action == 'transcript-confirm' and obj.get('confirm_review') is not True:
-                raise ValueError('Confirm that you reviewed the transcript before generating the recap')
+                raise ValueError('Confirm that you want to use this transcript to generate the recap')
             changed = flow.apply_edits(transcript, obj)
+            if 'speaker_names' in obj:
+                supplied = obj['speaker_names']
+                labels = {row.get('speaker') for row in transcript['segments'] if row.get('speaker')}
+                if not isinstance(supplied, dict) or any(label not in labels for label in supplied):
+                    raise ValueError('Use only speaker labels assigned in this transcript')
+                mapping = {label:_text(name,'Speaker name',100) for label,name in supplied.items()}
+                flow.apply_speaker_names(changed, mapping)
+
             kind = 'transcript-confirmed' if action == 'transcript-confirm' else 'transcript-draft'
             content = (directory/'report.md').read_text(encoding='utf-8')
             number = _publish(c, meeting, content, changed, metadata, '', mapping, edits, kind, detail_level)
@@ -503,6 +522,27 @@ def _checkpointed_recap(root, task, meeting, payload, work, generate):
     return content
 
 
+def finish_stopped_recap(root, db, task, meeting):
+    import shutil
+    base = Path(meeting['folder']).resolve()
+    work = base/'review-work'/task['key']
+    if (base.parent != Path(root).resolve() or work.resolve() != work
+            or not re.fullmatch(r'[0-9a-f]{32}', task['key'])):
+        raise ValueError('Unsafe recap cleanup path')
+    if work.exists():
+        shutil.rmtree(work)
+    db.execute("UPDATE tasks SET status='cancelled',payload='{}' WHERE key=?", (task['key'],))
+    db.execute('DELETE FROM recap_checkpoints WHERE task_key=?', (task['key'],))
+    db.execute("UPDATE recap_attempts SET status='cancelled',finished_at=? WHERE task_key=? AND status='running'",
+               (time.time(),task['key']))
+    db.execute('UPDATE meetings SET pending=NULL,error=NULL WHERE id=? AND pending=?',
+               (task['id'],task['key']))
+    if meeting['pending'] == task['key']:
+        state = _state(base)
+        state.update(pending=None,error=None,review_state='draft')
+        _save_state(base,state)
+
+
 def process_next(root, generate):
     with connection(root) as c:
         c.execute('BEGIN IMMEDIATE')
@@ -516,11 +556,25 @@ def process_next(root, generate):
         c.execute("INSERT INTO recap_attempts VALUES (?,?,'running',?,NULL,NULL)",
                   (task['key'], attempt, time.time()))
     work = Path(meeting['folder'])/'review-work'/task['key']
+    last_stop_check = 0.0
+    def check_stop():
+        nonlocal last_stop_check
+        now = time.monotonic()
+        if now - last_stop_check < 0.25:
+            return
+        last_stop_check = now
+        with connection(root) as c:
+            if c.execute('SELECT status FROM tasks WHERE key=?',(task['key'],)).fetchone()[0]=='stopping':
+                raise InterruptedError('Recap cancelled')
+    token = report.recap_stop_check.set(check_stop)
     try:
+        check_stop()
         payload = json.loads(task['payload'])
         content = _checkpointed_recap(root, task, meeting, payload, work, generate)
         with connection(root) as c:
             c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT status FROM tasks WHERE key=?',(task['key'],)).fetchone()[0]=='stopping':
+                raise InterruptedError('Recap cancelled')
             current = _meeting(c, task['id'], meeting['owner'])
             if current['current'] != task['base'] or current['pending'] != task['key']:
                 raise Conflict('Revision base changed during generation')
@@ -534,11 +588,19 @@ def process_next(root, generate):
                        f'Recap r{number} ready for review', 'pending', time.time()))
     except InterruptedError:
         with connection(root) as c:
-            c.execute("UPDATE tasks SET status='queued' WHERE key=?", (task['key'],))
-            _finish_attempt(c, task, attempt, 'interrupted')
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT status FROM tasks WHERE key=?',(task['key'],)).fetchone()[0]=='stopping':
+                finish_stopped_recap(root,c,task,meeting)
+            else:
+                c.execute("UPDATE tasks SET status='queued' WHERE key=?", (task['key'],))
+                _finish_attempt(c, task, attempt, 'interrupted')
     except resources.ResourceWait as exc:
         retry_at = time.time() + 60
         with connection(root) as c:
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT status FROM tasks WHERE key=?',(task['key'],)).fetchone()[0]=='stopping':
+                finish_stopped_recap(root,c,task,meeting)
+                return True
             c.execute("UPDATE tasks SET status='queued' WHERE key=?", (task['key'],))
             _finish_attempt(c, task, attempt, 'deferred', retry_at)
         reason = recovery.safe_message(exc)
@@ -551,6 +613,10 @@ def process_next(root, generate):
         problem = recovery.problem(exc)
         message = 'Revision generation failed; previous draft and feedback retained. Use retry with this revision, or replace it with your reviewed recap.'
         with connection(root) as c:
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT status FROM tasks WHERE key=?',(task['key'],)).fetchone()[0]=='stopping':
+                finish_stopped_recap(root,c,task,meeting)
+                return True
             c.execute("UPDATE tasks SET status='failed' WHERE key=?", (task['key'],))
             _finish_attempt(c, task, attempt, 'failed')
             updated = c.execute('UPDATE meetings SET pending=NULL,error=? WHERE id=? AND pending=?',
@@ -574,4 +640,6 @@ def process_next(root, generate):
                 report.save(work/'resource-wait.json', {'waiting':False})
         except OSError:
             report.log('Recap completed; resource-wait diagnostic could not be cleared')
+    finally:
+        report.recap_stop_check.reset(token)
     return True
