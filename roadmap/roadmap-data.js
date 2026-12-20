@@ -316,7 +316,7 @@ window.SMARTINI_ROADMAP = {
       "id": "coding",
       "phase": "p4",
       "title": "Coding agent",
-      "description": "Future horizon. Scope TBD.",
+      "description": "Optional coding client available for review. Requires a separate Local Coding Desk manager, owner verification and isolated workspaces. Validate signed proposals, question delivery and denial on a fresh host before adoption. Wider agent scope remains open.",
       "status": "tbd",
       "dependsOn": [
         "groceries"
