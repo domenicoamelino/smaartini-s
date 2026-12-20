@@ -109,6 +109,15 @@ class Checks(unittest.TestCase):
         return asyncio.run(self.filter.inlet(body, {'id': 'alice'},
                            {'chat_id': 'chat', 'message_id': turn}, consent))
 
+    def test_privacy_feedback(self):
+        def blocked(task, payload):
+            if task == 'plan':
+                return {'queries': ['notpublic@example.invalid']}
+            return Checks.model(self, task, payload)
+        with patch.object(self, 'model', side_effect=blocked), self.assertRaisesRegex(ValueError, 'Privacy check stopped'):
+            self.exercise(True)
+        self.assertEqual(self.sent + self.pages + self.prompts, [])
+
     def test_selected_model_and_scope(self):
         for turn, name in [('one', 'selected-A'), ('two', 'selected-B')]:
             self.sent.clear()

@@ -1,6 +1,6 @@
 # Web Check for ordinary chat
 
-**Local candidate.** Choose an ordinary local model in Open WebUI and keep talking to it. When a question needs current facts, this optional inlet filter pauses for your consent. The selected model writes the answer. The separate SMARTINI’s Research worker still uses its configured local model to plan queries, check privacy and produce sourced findings. No switch to the Research chat is required.
+**On the shared UM870**, refresh Open WebUI and start a saved chat. Search the model picker for **Web Check**. Choose Qwen 3.5 9B, Gemma 4 12B or Gemma 4 26B. Each preset uses its existing local model. The original model entries remain unchanged. When a question needs current facts, this optional inlet filter pauses for your consent. The selected model writes the answer. The separate SMARTINI’s Research worker still uses its configured local model to plan queries, check privacy and produce sourced findings. No switch to the Research chat is required.
 
 ## Try it
 
@@ -25,6 +25,6 @@ Detection uses text patterns, primarily English. It can miss requests or offer u
 
 Only a literal positive confirmation approves the displayed queries. Timeout, missing interactive support or an unexpected response stops the request. Hard privacy checks still apply. The private worker stores the research question and job evidence. Other models, built-in tools and the dedicated Research function retain their existing policies. A selected model may omit citations or misinterpret evidence. Check primary sources before relying on its answer.
 
-Run python -B -m unittest discover -s research_tests -p test_web_check.py from the repository root. Tests use synthetic public responses and a temporary real job database. Live browser behavior on the installed Open WebUI release remains to be verified.
+Run python -B -m unittest discover -s research_tests -p test_web_check.py from the repository root. Tests use synthetic public responses and a temporary real job database. On the reference deployment, the Qwen preset displayed a release-date query and cancellation prevented search. Gemma 12B answered a local question about Hamlet and returned two matching source links after an approved follow-up. Gemma 26B displayed the privacy refusal. Even a public question about the chemical symbol for gold triggered a false positive. If blocked, try a short standalone topic. Never disable the privacy guard. A refusal appears as a stopped turn in Open WebUI.
 
 [Open WebUI filter reference](https://docs.openwebui.com/reference/plugins/filter/)

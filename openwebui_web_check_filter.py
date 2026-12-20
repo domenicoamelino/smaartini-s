@@ -63,6 +63,10 @@ def question_for(messages):
     return None
 
 
+class PrivacyStop(ValueError):
+    pass
+
+
 class Filter:
     class Valves(BaseModel):
         priority: int = Field(default=0)
@@ -122,6 +126,8 @@ class Filter:
                     if result['query_review']['user_approved'] is not True:
                         raise ValueError('Missing approval')
                     return result
+                if job['status'] == 'failed' and job.get('stage', '').startswith('Privacy check stopped public search. No query was sent.'):
+                    raise PrivacyStop('Privacy check stopped the lookup before any search. Try /web with a short public topic and no private details.')
                 if job['status'] not in ('running', 'queued'):
                     return None
                 await asyncio.sleep(2)
@@ -161,6 +167,9 @@ class Filter:
         await notify('Preparing a private query preview. No public request yet.')
         try:
             result = await self.lookup(question, owner, key, __event_call__, notify)
+        except PrivacyStop as error:
+            await notify(str(error), True)
+            raise
         except Exception:
             result = None
         if result is False:
