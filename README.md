@@ -1,5 +1,7 @@
 # SMARTINI’s
 
+[Check public facts with your selected chat model](docs/WEB-CHECK.md) (optional filter, pending live validation)
+
 [Optional coding integration with Local Coding Desk](docs/CODING.md) | [Orchestrator source](https://github.com/domenicoamelino/local-coding-desk)
 
 [Read the documentation](https://domenicoamelino.github.io/smaartini-s/guide/) on GitHub Pages when published, or open the [Audio pipeline and Traffic Control chapter](docs/AUDIO-PIPELINE-AND-TRAFFIC-CONTROL.md) in this repository.

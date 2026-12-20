@@ -52,7 +52,7 @@ def submit(root, owner, key, question, mode):
     if (not isinstance(owner, str) or not 1 <= len(owner) <= 200 or
             not isinstance(key, str) or not 1 <= len(key) <= 250 or
             not isinstance(question, str) or not 1 <= len(question.strip()) <= 4000 or
-            mode not in ('knowledge', 'web', 'auto')): raise ValueError('Invalid research request')
+            mode not in ('knowledge', 'web', 'auto', 'confirm-web')): raise ValueError('Invalid research request')
     fingerprint = hashlib.sha256(json.dumps([question, mode]).encode()).hexdigest()
     with closing(connect(root)) as db, db:
         db.execute('BEGIN IMMEDIATE')
@@ -195,7 +195,7 @@ def run(root, row, model, knowledge, web, clock=time.monotonic):
     sensitive=private_intent(row['question'],identifiers)
     if approved:routing=dict(approved['routing'])
     elif row['mode']=='knowledge':routing={'knowledge':True,'web':False}
-    elif row['mode']=='web':routing={'knowledge':False,'web':True}
+    elif row['mode'] in ('web','confirm-web'):routing={'knowledge':False,'web':True}
     else:
         stage('planning')
         routing=route(infer('route',{'question':row['question']}))
@@ -233,6 +233,9 @@ def run(root, row, model, knowledge, web, clock=time.monotonic):
                     'original_request':row['question'],'private_request':guard.sensitive,
                     'private_evidence':[s['text'][:1200] for s in private[:3]]})
                 queries=guard.approve(proposed,verdict)
+                # A safe classification never authorizes General Chat network access.
+                if row['mode']=='confirm-web':
+                    raise QueryReviewRequired(proposed,'Web Check requires a separate decision for each public lookup.')
         except QueryReviewRequired as request:
             request.checkpoint={'routing':routing,'brief':brief,'queries':request.queries}
             raise

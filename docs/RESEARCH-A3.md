@@ -7,6 +7,10 @@ integration. Approval/ingestion behavior, Telegram and proxy/appearance assets a
 preserved. Private rollback backups precede promotion; the staging worker is paused.
 Known date-reconciliation and tutorial-completeness limitations remain open.
 
+## General chat with a selected model
+
+See [Web Check](WEB-CHECK.md) for the optional filter. Its confirm-web jobs require owner approval even after a safe privacy verdict. The dedicated Research modes below retain their existing policy.
+
 ## Research modes
 
 Select SMARTINI’s Research in production Open WebUI, or the Research Function in
