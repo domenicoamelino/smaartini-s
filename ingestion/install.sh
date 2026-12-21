@@ -13,11 +13,14 @@ if [[ ! -f "$helpers/operating_policy.py" ]]; then
 fi
 PYTHONPATH="$helpers${PYTHONPATH:+:$PYTHONPATH}" python3 -m unittest -v test_ingestion
 umask 077
+for name in heavy_gate.py operating_policy.py resource_monitor.py knowledge_lifecycle.py text_store.py text_ingestion.py notes_document.py notes_ingestion.py; do
+    test -f "$helpers/$name" || { echo "Missing helper $name. Use the complete source checkout."; exit 1; }
+done
 mkdir -p "$target"
 for name in ingest_meetings.py README.md VALIDATION.txt meeting-ingestion.service meeting-ingestion.timer; do
     install -m 600 "$bundle/$name" "$target/$name"
 done
-for name in heavy_gate.py operating_policy.py resource_monitor.py; do
+for name in heavy_gate.py operating_policy.py resource_monitor.py knowledge_lifecycle.py text_store.py text_ingestion.py notes_document.py notes_ingestion.py; do
     install -m 600 "$helpers/$name" "$target/$name"
 done
 echo "Installed new ingestion tool in $target"

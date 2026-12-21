@@ -316,7 +316,7 @@ window.SMARTINI_ROADMAP = {
       "id": "coding",
       "phase": "p4",
       "title": "Coding agent",
-      "description": "Optional coding client supports natural language requests, per-chat clarification drafts, editable repository-aware plans with version and snapshot checks, live workflow progress, completion summaries and optional test suggestions and owner-reviewed proposals. Requires a separate Local Coding Desk manager, owner verification and isolated workspaces. Validate signed proposals, question delivery and denial on a fresh host before adoption. Linux deployment and terminal access have scripted entry points. Clean-host validation remains open.",
+      "description": "Optional coding client supports natural language requests, per-chat clarification drafts, editable repository-aware plans with version and snapshot checks, live workflow progress, completion summaries and optional test suggestions and owner-reviewed proposals. Requires a separate Local Coding Desk manager, owner verification and isolated workspaces. Validate signed proposals, question delivery and denial on a fresh host before adoption. Linux deployment and terminal access have scripted entry points. A clean Linux guest passed worker startup, sign-in, protected dashboard data and approved text export. Model jobs, Knowledge indexing and integrated coding checks remain open on a fresh host.",
       "status": "tbd",
       "dependsOn": [
         "groceries"

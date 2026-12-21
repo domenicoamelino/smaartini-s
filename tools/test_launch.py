@@ -21,6 +21,26 @@ class Controller(unittest.TestCase):
         self.assertIn("git clone -- https://github.com/",run.call_args.args[-1])
 
 
+    def test_staging_is_model_free(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            state=root/"state"
+            with patch.multiple(launch,ROOT=root,HOME=root,UNIT=root/"worker.service",STATE=state,ENV=state/"worker.env"),patch.object(launch,"run") as run,patch.object(launch,"need"),patch.object(launch,"free"):
+                if launch.sys.platform!="linux":
+                    self.skipTest("Linux service target")
+                launch.execute("stage","demo")
+                self.assertFalse(any(c.args[0]=="ollama" for c in run.call_args_list))
+                helper=root/"ai-platform/ingestion/ingest_meetings.py"
+                helper.parent.mkdir(parents=True)
+                helper.touch()
+                with patch.object(launch,"health",return_value=b'{"ok":true,"worker_alive":true,"text_enabled":true}'):
+                    launch.execute("start")
+                (root/"ai-platform/meetings").mkdir()
+                with self.assertRaises(SystemExit):
+                    launch.execute("start")
+
     def test_config(self):
         data=launch.settings("model:tag","dummy")
         self.assertIn("SMARTINIS_TEXT_ENABLED=1",data)

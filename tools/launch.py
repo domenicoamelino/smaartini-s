@@ -40,7 +40,7 @@ def free(*ports):
 
 
 def health(port,path):
-    for _ in range(20):
+    for _ in range(90 if port==8080 else 20):
         conn=http.client.HTTPConnection("127.0.0.1",port,timeout=3)
         try:
             conn.request("GET",path)
@@ -86,7 +86,7 @@ def main():
     execute(a.action,*a.values)
 
 
-ACTIONS=dict(check=0,install=1,start=0,status=0,webui=1,proxy=1)
+ACTIONS=dict(check=0,install=1,stage=1,start=0,status=0,webui=1,proxy=1)
 UNIT=HOME/".config/systemd/user/smartinis-worker.service"
 STATE=HOME/".local/share/smartinis"
 ENV=STATE/"worker.env"
@@ -120,7 +120,14 @@ WantedBy=default.target
 
 
 def execute(action,*values):
-    if action in ('webui','proxy','install','start') and (HOME/'ai-platform').exists():
+    shared=HOME/'ai-platform'
+    # Our own optional ingestion installer creates this one directory.
+    ingestion_only=(shared.is_dir() and not shared.is_symlink() and
+                    {p.name for p in shared.iterdir()}=={'ingestion'} and
+                    not (shared/'ingestion').is_symlink() and
+                    (shared/'ingestion/ingest_meetings.py').is_file() and
+                    UNIT.is_file() and UNIT.read_text()==service() and ENV.is_file())
+    if action in ('webui','proxy','install','stage','start') and shared.exists() and not ingestion_only:
         raise SystemExit('Shared host detected. Use a fresh Linux target.')
     if action in ("webui","proxy"):
         ui=action=="webui"
@@ -135,14 +142,20 @@ def execute(action,*values):
                    "-e","OLLAMA_BASE_URL=http://127.0.0.1:11434","-v","smartinis-webui-data:/app/backend/data"]
         else:
             args+=["-v",str(ROOT/"deploy/nginx.conf")+":/etc/nginx/conf.d/default.conf:ro"]
+        if ui and os.environ.get("SMARTINIS_OFFLINE")=="1":
+            args+=["-e","OFFLINE_MODE=true","-e","HF_HUB_OFFLINE=1",
+                   "-e","RAG_EMBEDDING_MODEL_AUTO_UPDATE=false","-e","WHISPER_MODEL_AUTO_UPDATE=false"]
         run(*args,image)
         health(8080 if ui else 8088,"/health" if ui else "/meeting-proxy-health")
         return
-    if action in ("check","install"):
-        need("systemctl","ollama","ffmpeg")
+    if action in ("check","install","stage"):
+        need("systemctl","ffmpeg")
+        if action!="stage":
+            need("ollama")
         run(*SYSTEM,"show","--property=Version")
-        run("ollama","list")
-        run(sys.executable,"-c","import venv,sqlite3")
+        if action!="stage":
+            run("ollama","list")
+        run(sys.executable,"-c","import ensurepip,venv,sqlite3")
         if action=="check":
             return
         import secrets
@@ -151,7 +164,10 @@ def execute(action,*values):
         free(8765)
         if any(f.exists() or f.is_symlink() for f in (UNIT,STATE,HOME/"ai-platform",ROOT/"worker.env")):
             raise SystemExit("Existing state, unit or shared installation. Use a fresh account.")
-        run("ollama","show",values[0])
+        if action=="install":
+            run("ollama","show",values[0])
+        else:
+            print("Worker-only staging. No inference readiness check. Use check before model jobs.")
         STATE.mkdir(mode=0o700,parents=True)
         run(sys.executable,"-m","venv",STATE/"venv")
         run(STATE/"venv/bin/python","-m","pip","install","-r","requirements-asr.txt")

@@ -122,7 +122,7 @@ class TextIngestion(unittest.TestCase):
         runtime=self.root/'runtime';runtime.mkdir();data=self.root/'loader-data';data.mkdir()
         source=Path(__file__).resolve().parents[1]
         shutil.copy2(source/'ingestion/ingest_meetings.py',runtime/'ingest_meetings.py')
-        for name in ['knowledge_lifecycle.py','text_store.py','text_ingestion.py','heavy_gate.py']:shutil.copy2(source/name,runtime/name)
+        for name in ['knowledge_lifecycle.py','text_store.py','text_ingestion.py','heavy_gate.py','operating_policy.py','resource_monitor.py']:shutil.copy2(source/name,runtime/name)
         code='''import importlib.util,json,sys
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('monitor_style_ingestion',sys.argv[1]);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)

@@ -10,7 +10,7 @@ Start here for a new installation. Use a dedicated Linux account and a private m
 | Windows, macOS or Linux | Remote Linux machine | Run the launcher with OpenSSH |
 | Windows or macOS only | Linux VM on that computer | Configure SSH to the VM and use the remote path |
 
-Use Python 3.11 or newer, Git and an SSH client on the controller. On Windows PowerShell use `py -3` wherever the controller instructions say `python3`. Native macOS and Windows hosting are unverified. The automated checks exercise command construction and temporary configuration. A complete new deployment requires a separate target and real operator review.
+Use Python 3.11 or newer, Git and an SSH client on the controller. On Windows PowerShell use `py -3` wherever the controller instructions say `python3`. Native macOS and Windows hosting are unverified. A clean Ubuntu 24.04 VM passed worker startup, Open WebUI sign-in, anonymous dashboard data denial, synthetic text submission, dashboard listing and approval through knowledge.md export. The rehearsal stopped before model inference, audio transcription, indexing into a live Knowledge collection and private HTTPS routing.
 
 ## 1. Prepare Linux
 
@@ -37,6 +37,20 @@ python3 tools/launch.py status
 ```
 
 The example tag must be installed locally. Check available models in the worker and Open WebUI before selecting one. Installation creates a virtual environment and a private worker.env under ~/.local/share/smartinis, enables Text, and writes a user service. It leaves the worker stopped until start. Expect “Worker health OK, audio and text enabled”. Keep this checkout in place. If needed, arrange user-service persistence after logout with the administrator.
+
+### Rehearse without downloading models
+
+On a fresh target with the prerequisites above except Ollama, replace the pull, check and install steps with the following commands. Staging installs the real Python dependencies and writes persistent state. Use a disposable machine if you want to start again.
+
+```bash
+python3 tools/launch.py stage qwen3.5:9b
+python3 tools/launch.py start
+python3 tools/launch.py status
+```
+
+For the optional WebUI step below, run the webui command directly on the target with `SMARTINIS_OFFLINE=1` before `python3`. This disables automatic model retrieval in the new WebUI container. Image and Python package installation still need network access. Create the first account through the direct loopback tunnel before testing the HTTPS proxy. Sign in, submit synthetic text, check the dashboard and approve only the reviewed revision. Inspect the exported Markdown before enabling ingestion.
+
+For model jobs on a staged worker, provision Ollama, pull the configured tag, run `python3 tools/launch.py check` and `ollama show qwen3.5:9b`, then test a short synthetic job. Do not rerun install over staged state. Offline WebUI settings persist with its container. Review them before enabling model downloads or embeddings.
 
 ## 3. Connect Open WebUI privately
 
