@@ -10,6 +10,9 @@ if (!site || !fs.existsSync(path.join(site, '.nojekyll'))) {
   throw new Error('Build the roadmap artifact first, then pass its output directory.');
 }
 const publicChapters = [
+  ['deploy', 'DEPLOY.md', 'Deploy SMARTINI’s', 'Set up Linux locally or over SSH, connect Open WebUI and verify your first two jobs.'],
+  ['coding', 'CODING.md', 'Connect Local Coding Desk', 'Optional agent orchestration, owner approvals and progress.'],
+  ['web-check', 'WEB-CHECK.md', 'Web Check', 'Review when and how to allow online research.'],
   ['getting-started', 'GETTING-STARTED.md', 'Getting started', 'Upload, review and approve your first recap.'],
   ['about', 'ABOUT.md', 'About SMARTINI’s', 'Learn what SMARTINI’s does and where the project started.'],
   ['audio-pipeline', 'AUDIO-PIPELINE-AND-TRAFFIC-CONTROL.md', 'Audio pipeline and Traffic Control', 'Follow the recording from upload to approved knowledge, including cancellation checkpoints.'],
@@ -27,7 +30,7 @@ const chapters = files.map(file => {
   const raw = fs.readFileSync(path.join(root,file),'utf8');
   const title = raw.match(/^# +(.+)$/m)?.[1]?.trim() || path.basename(file,'.md').replaceAll('-',' ');
   const slug = known?.[0] || 'chapter-' + Buffer.from(file).toString('hex');
-  const group = /GETTING-STARTED|README|ABOUT|INSTALL|PREREQUISITES|TUTORIAL/.test(path.basename(file)) ?
+  const group = /DEPLOY|CODING|WEB-CHECK|GETTING-STARTED|README|ABOUT|INSTALL|PREREQUISITES|TUTORIAL/.test(path.basename(file)) ?
     'Getting started' : /USAGE|RECAP|TRAFFIC|NOTES|DASHBOARD|TEXT|MEETING-INTELLIGENCE/.test(file) ?
     'Using SMARTINI’s' : /ARCHITECTURE|CONFIGURATION|DEVELOPMENT|CI-CD|OPERATIONS|RECOVERY|KNOWLEDGE/.test(file) ?
     'Technical reference' : 'Project records';
@@ -123,8 +126,8 @@ fs.writeFileSync(path.join(guide,'commit-history.html'),page('Commit changelog',
   '<article><h1>Commit changelog</h1><p>Changes in Git history, newest first. Each entry links to its commit.</p>'+history+'</article>'));
 fs.writeFileSync(path.join(guide, 'index.html'), page('Documentation',
   `<section class="hero"><h1>SMARTINI’s<br><em>Documentation</em></h1>
-    <p>Record, transcribe and review audio on your own hardware.</p>
-    <a class="primary" href="getting-started.html">Start with your first recording</a></section>
+    <p>Deploy a private assistant. Review audio and text, build a knowledge collection and optionally connect a coding team.</p>
+    <a class="primary" href="deploy.html">Deploy locally or over SSH</a> <a href="getting-started.html">First recording</a> · <a href="coding.html">Coding agents</a></section>
     <section aria-label="Documentation chapters" class="cards">
     ${chapters.map(([slug,,title,description]) => `<a href="${slug}.html"><h2>${escape(title)} <span aria-hidden="true">↗</span></h2><p>${escape(description)}</p></a>`).join('')}
     <p id="search-empty" hidden role="status">No chapters match your search.</p></section>`));

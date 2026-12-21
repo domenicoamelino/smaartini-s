@@ -1,5 +1,8 @@
 # SMARTINI’s Coding
 
+[Deploy SMARTINI’s](DEPLOY.md) · [Standalone terminal setup](https://domenicoamelino.github.io/local-coding-desk/docs/deploy.html)
+
+
 The optional Open WebUI client sends the owner's text to [Local Coding Desk](https://github.com/domenicoamelino/local-coding-desk). That separate manager handles models, project selection, approvals, testing and execution. This function needs neither Git credentials nor Docker access.
 
 1. Clone Local Coding Desk and open docs/start.html locally. Verify OpenCode with a disposable project first. On an existing UM870 keep its shared guard and manager. Never overlay the dedicated installer.

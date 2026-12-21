@@ -4,6 +4,9 @@
 
 # Architecture and component roles
 
+[New Linux installation and remote setup](DEPLOY.md) · [Optional coding workflow](CODING.md)
+
+
 ## Request lifecycle
 
 1. The user selects **SMARTINI’s** in a saved Open WebUI chat.

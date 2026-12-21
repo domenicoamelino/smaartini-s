@@ -1,4 +1,5 @@
 """Read only database-approved Notes snapshots for one explicitly configured owner."""
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ def document(directory,root,owner,approved_revision=None):
     if not match or directory.is_symlink() or directory.resolve().parent!=root or not owner:
         raise ValueError('Invalid Notes root, owner or directory')
     jid='note-'+match[1]
-    with sqlite3.connect((root/'reviews.sqlite3').as_uri()+'?mode=ro',uri=True) as db:
+    with closing(sqlite3.connect((root/'reviews.sqlite3').as_uri()+'?mode=ro',uri=True)) as db:
         db.row_factory=sqlite3.Row
         job=db.execute('SELECT * FROM notes_jobs WHERE id=? AND owner=?',(jid,owner)).fetchone()
         if not job or not job['approved']:

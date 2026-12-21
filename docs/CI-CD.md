@@ -33,7 +33,7 @@ Local validation found no fatal Python lint errors, no high-severity/high-confid
 
 ## Manual public delivery
 
-`Publish roadmap and documentation (manual)` (`.github/workflows/roadmap-pages.yml`) accepts only `main` with the confirmation `PUBLISH`. It reruns the complete reusable CI workflow for the same commit. After success it rebuilds and uploads only the four public roadmap files plus `.nojekyll`. Only the final deployment job has Pages/OIDC write permissions and uses the `github-pages` environment. There is no automatic server deployment or push-triggered publication.
+`Publish roadmap and documentation (manual)` (`.github/workflows/roadmap-pages.yml`) accepts only `main` with the confirmation `PUBLISH`. It reruns the complete reusable CI workflow for the same commit. After success it rebuilds and uploads the four public roadmap files, `.nojekyll` and the generated `guide/` site, including chapters explicitly selected in `guide/public-chapters.json`. Only the final deployment job has Pages/OIDC write permissions and uses the `github-pages` environment. There is no automatic server deployment or push-triggered publication.
 
 Before first publication:
 
@@ -46,3 +46,16 @@ Before first publication:
 Repository rules and reviewer gates are GitHub settings, not enforced merely by adding YAML. The initial setup intentionally does not alter those settings, commit, push or publish. See [roadmap preview and publishing](ROADMAP.md) for the public artifact allowlist and rollback steps.
 
 GitHub references: [secure workflow practices](https://docs.github.com/en/actions/reference/security/secure-use), [Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+
+## Preview the exact public artifact
+
+Use a fresh output directory from a Git clone with Python and Node installed. Keep all private runtime material outside the checkout.
+
+```bash
+python3 tools/check_roadmap.py --output _site
+node tools/build_docs.cjs _site
+python3 tools/check_pages.py _site
+python3 -m http.server 8000 --bind 127.0.0.1 --directory _site
+```
+
+Open http://127.0.0.1:8000/guide/ and inspect Deploy, Coding and Web Check. Review the rendered pages and the chapter list before publication. Select GitHub Actions as the repository Pages source. Run the existing manual publish workflow from main with PUBLISH only when you intend to make all these pages public. This does not install any server components.

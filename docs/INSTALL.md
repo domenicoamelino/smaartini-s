@@ -2,6 +2,9 @@
 
 # Build and connect the integration
 
+[New Linux installation and remote setup](DEPLOY.md) · [Optional coding workflow](CODING.md)
+
+
 This is a Linux reference recipe for **existing** Open WebUI and Ollama services, both reachable on the host. Complete [prerequisites](PREREQUISITES.md) first. Nothing here installs/updates either prerequisite. Back up an existing deployment before changing routes.
 
 ## 1. Obtain the source
@@ -9,7 +12,7 @@ This is a Linux reference recipe for **existing** Open WebUI and Ollama services
 Clone the GitHub repository that hosts this source, or unpack the source ZIP. Example (replace YOUR_GITHUB_USER with the publisher’s account):
 
 ```bash
-git clone https://github.com/domenicoamelino/aartins.git ~/smartinis
+git clone https://github.com/domenicoamelino/smaartini-s.git ~/smartinis
 ```
 
 For an unpublished/offline copy, use the supplied Git bundle. Put it at `~/smartinis` for the commands below. If using the supplied history bundle:

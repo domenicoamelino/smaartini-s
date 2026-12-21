@@ -1,5 +1,7 @@
 # SMARTINI’s
 
+[Deploy locally or over SSH](docs/DEPLOY.md) · [Public documentation](https://domenicoamelino.github.io/smaartini-s/guide/)
+
 [Check public facts with your selected chat model](docs/WEB-CHECK.md) (optional filter, pending live validation)
 
 [Optional coding integration with Local Coding Desk](docs/CODING.md) | [Orchestrator source](https://github.com/domenicoamelino/local-coding-desk)

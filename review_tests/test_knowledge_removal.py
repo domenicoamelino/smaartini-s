@@ -1,3 +1,4 @@
+from contextlib import closing
 import copy
 import json
 import os
@@ -76,7 +77,7 @@ class RemovalSync(unittest.TestCase):
         with self.assertRaises(ingest.IngestionError):ingest.rollback(self.client,self.config,self.state,self.folder.name,apply=True)
     def test_audit_and_idempotent_repeated_request(self):
         self.remove();life.change(self.root,self.folder.name,'synthetic-test-owner','remove',1)
-        with life.connect(self.root) as db:self.assertEqual(db.execute('SELECT count(*) FROM knowledge_events').fetchone()[0],1)
+        with closing(life.connect(self.root)) as db:self.assertEqual(db.execute('SELECT count(*) FROM knowledge_events').fetchone()[0],1)
 
 class RemovalHTTP(unittest.TestCase):
     setUp=fixture.NotesHTTP.setUp

@@ -90,3 +90,6 @@ jobs:
         run: python tools/build_release.py --output dist/ci-release
       - name: Build only the public Pages allowlist
         run: python tools/check_roadmap.py --output _site
+      - run: python tools/test_launch.py
+      - run: node tools/build_docs.cjs _site
+      - run: python tools/check_pages.py _site

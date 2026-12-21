@@ -1,6 +1,6 @@
 # Publish or adopt the stabilization revision
 
-The project is now **SMARTINI’s**, currently hosted at [domenicoamelino/aartins](https://github.com/domenicoamelino/aartins).
+The project is now **SMARTINI’s**, currently hosted at [domenicoamelino/smaartini-s](https://github.com/domenicoamelino/smaartini-s).
 This revision is based on its uploaded main commit `cf3aa0d` rather than replacing
 that history. Earlier original PoC and portable source are retained in bundle tags
 `poc-baseline` and `aartins-portable-baseline`.
@@ -15,7 +15,7 @@ For an offline copy containing history:
 ```bash
 git clone -b smartinis-branding /path/to/smartinis.bundle smartinis
 cd smartinis
-git remote set-url origin https://github.com/domenicoamelino/aartins.git
+git remote set-url origin https://github.com/domenicoamelino/smaartini-s.git
 python3 tools/check_all.py
 ```
 

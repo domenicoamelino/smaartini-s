@@ -2,6 +2,9 @@
 
 # Use the integration and choose languages
 
+[New Linux installation and remote setup](DEPLOY.md) · [Optional coding workflow](CODING.md)
+
+
 ## Choose settings inside Open WebUI
 
 Select **SMARTINI’s**, then open its per-user Function settings (**User Valves**). Depending on WebUI version, these are under the function/user settings control or the selected model's settings. Admin **Valves** hold connectivity/secrets; **User Valves** hold the following language preferences. See the [official Valves documentation](https://docs.openwebui.com/features/extensibility/plugin/development/valves/) if the controls are not visible in your version.
