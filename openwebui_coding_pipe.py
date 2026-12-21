@@ -1,6 +1,6 @@
 """
 title: SMARTINI’s Coding
-description: Owner-only workspace proposals. Type help for examples.
+description: Describe a feature, review the draft, then open owner review. Ask for progress or pending questions.
 """
 import json, time, hmac, secrets, http.client
 from pathlib import Path
@@ -21,12 +21,14 @@ class Pipe:
             reply = await asyncio.to_thread(self._request, query, __user__, None, **context)
         if reply.startswith("B1_WAIT "):
             return "Planning timed out. Check show draft before retrying. No work was approved."
+        if reply.startswith("**Draft plan v"):
+            reply += "\n\nThis draft stays in this chat. For progress on approved work, ask 'Is this task still ongoing?' in either interface."
         match = re.search(r"\[Review team for [\w-]+\]\(https://[^/]+/action/([\w-]+)\)", reply)
         if not match or not body.get('stream', False):
             return reply
         watch = hashlib.sha256(match[1].encode()).hexdigest()[:32]
         async def monitor():
-            yield reply + "\n\nOnly the owner page can start work. Watching for progress and questions. You can stop this reply and type 'questions' later. Stopping delivery does not cancel approved work."
+            yield reply + "\n\nOnly the owner page can start work. Watching for progress and questions. The workflow link follows approved attempts. Type 'results' to reopen it later. You can stop this reply and type 'questions' later. Stopping delivery does not cancel approved work."
             query = {"messages": [{"role":"user","content":"watch "+watch}]}
             last = None
             for i in range(420):
@@ -34,8 +36,21 @@ class Pipe:
                 result = await asyncio.to_thread(self._request, query, __user__, None)
                 if result.startswith(("LIVE ", "FINAL ")):
                     if result != last:
-                        label = "**Run summary**\\n\\n" if result.startswith("FINAL ") else ""
-                        yield "\\n\\n---\\n\\n" + label + result.split(" ", 1)[1]
+                        label = "**Run summary**\n\n" if result.startswith("FINAL ") else ""
+                        if label and "No net file changes since approval" in result:
+                            label = "**Run summary | No changes**\n\n"
+                        elif label and "Verification incomplete" in result:
+                            label = "**Run summary | Review needed**\n\n"
+                        message = result.split(" ", 1)[1]
+                        if label and "Desktop and mobile browser checks passed" in result:
+                            message += "\n\nOpen Workflow and select Tester for layout and interaction checks. Review the appearance before accepting."
+                        elif label and "Browser checks failed" in result:
+                            message += "\n\nOpen Workflow and select Tester to inspect the failed browser check."
+                        if label and "Optional design feedback recorded" in result:
+                            message += "\n\nThe Architect recorded nonblocking suggestions. Check Tester and Reviewer for acceptance evidence."
+                        if label and "**Decision log**" in message:
+                            message += "\n\nOpen Workflow and select a stage for evidence and handoffs."
+                        yield "\n\n---\n\n" + label + message
                         last = result
                     if result.startswith("FINAL "):
                         return
@@ -44,7 +59,10 @@ class Pipe:
                     yield "\n\nWatch ended. Type 'results' for recent runs."
                     return
                 if result.startswith("**") and "[Answer this question]" in result:
-                    yield "\n\n---\n\n" + result
+                    yield "\n\n---\n\n" + result + (
+                        "\n\nCheck the workflow decision log for the blocker. Answer the product decision in your own words. Leave implementation details "
+                        "to the team. An answer alone grants no permission. Review the follow-up before it starts."
+                    )
                     return
                 if result != "WAIT":
                     break

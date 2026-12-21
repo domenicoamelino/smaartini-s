@@ -1,5 +1,40 @@
 # SMARTINI’s Coding
 
+## Understand a blocker
+
+With the matching manager, watch the **Decision log** line in Coding chat or type `results`. It summarizes the responsible role and observed evidence. Follow **Workflow**, select a stage and expand **Decision log**. Filter by **Selected agent** to compare attempts or **Blockers** to see where work stopped. The owner dashboard also offers **Export decisions** for a private JSON report.
+
+For example, reads with zero edit calls indicate that the available tool log shows inspection only. Check the independent file count before accepting a change. Older stages are labeled **Reconstructed** when their summaries come from historical evidence. New runs record decision snapshots as work progresses.
+
+The summary uses controlled descriptions and counts. Detailed stage outputs remain on the dashboard. A handoff is an observed transition, and a request for input still requires a separate owner decision. See the [decision log guide](https://domenicoamelino.github.io/local-coding-desk/docs/team.html#decision-log).
+
+## Read the run summary
+
+With the matching manager installed, type `results` and open the workflow. Look for measured file changes, required checks and the Reviewer verdict. The manager compares the isolated worktree with its initial snapshot. Existing changes do not count as new work.
+
+- **No changes** means the approved team run produced no net file change. An eligible empty Developer attempt can use the single approved correction. Check the stage history before retrying.
+- **Review needed** means changes exist and verification is incomplete. Inspect the worktree and the failed or missing checks. A question may still need a functional answer.
+- **Verified against required checks and review** applies to the checks recorded for this run. Test any additional behavior you care about before requesting a separate commit or push.
+
+The coding client displays manager evidence. It cannot grant permissions, retry personal editor sessions or independently certify a feature. Existing workflow records remain unchanged.
+
+## Follow a request after answering
+
+1. Open the workflow link in Coding chat. Bookmark it or type `results` to find the workflow again. The monitor follows the latest approved attempt.
+2. Open the question from that workflow or type `questions`. Answer through the question link. Review and confirm the revised proposal separately. Sending a new standalone request creates another workflow.
+3. Expand **Previous attempts** to compare earlier replies and agent outputs. An older bookmark opens the same history. The question inbox keeps individual answers.
+4. If answering by command, use the **current ID** shown by `results`, for example `answer CURRENT_ID: Keep the dialog open until Apply.` The durable workflow ID is for navigation. An outdated answer cannot confirm a newer request.
+
+A stream ends when it asks for input. Reopen the workflow after answering through the dashboard. Each chat stream stays bound to its own proposal.
+
+## Product decisions and technical questions
+
+With a matching Coding Desk manager, describe what the user should see and which existing behavior must be preserved. For example, ask for a theme button in index.html that opens a dialog and remembers the selection. The team checks web source structure and handles recognized implementation details such as CSS names internally.
+
+When a streamed question arrives, follow the answer link in the initiating chat or type `questions`. If asked when the dialog should close, describe the desired interaction. Answering alone grants no permission. Review the linked proposal and its exact scope separately. A technical stop means the team needs review and has no verified result. Type `results` and inspect the blocked stage before requesting more work.
+
+Question routing runs on the Coding Desk manager. Updating this Open WebUI function alone changes presentation only. Existing questions remain as recorded. Approved clarifications appear as attempts inside the same workflow with a matching manager. See the [team guide](https://domenicoamelino.github.io/local-coding-desk/docs/team.html#delegation) for inspection limits and retry behavior.
+
 [Deploy SMARTINI’s](DEPLOY.md) · [Standalone terminal setup](https://domenicoamelino.github.io/local-coding-desk/docs/deploy.html)
 
 
@@ -81,3 +116,66 @@ Upgrade the owner-only pipe and manager together, including chat_memory.py along
 The model selects an intent. Workspace operations use fixed templates. Conversational coding requests support editable plans. Explicit commands remain available via `help`. Git writes, installs and protected actions still require their existing explicit routes and owner checks. A chat “yes” cannot approve work. Conservative filtering may hold harmless requests containing words like “then” or “delete”. Split independent actions and check every proposal.
 
 Update the manager bridge, project_manager.py and owner-only Open WebUI pipe together. Keep the configured owner identity and signing key private. The client polls over the same signed channel for up to about three minutes. A busy host or unavailable model can delay or block interpretation. Check status before retrying. Never approve a stale proposal.
+
+## Standalone HTML applications
+
+1. Select the workspace with a root `index.html` and no package manifest. Use a matching Coding Desk installation with its pinned Chromium image already provisioned by an authorized operator.
+2. In SMARTINI's Coding send `team mixed node: Edit only index.html. Improve the heading and preserve all controls.` Review the inventory and the exact scope on the owner page before approving.
+3. Follow the workflow and open Tester for desktop and mobile results. The browser uses disposable offline copies. Root CSS and JavaScript files are supported. Remote assets and backend services are unavailable.
+4. For a theme picker, specify predefined themes, custom colors, persistence across reloads and JSON import and export if needed. Review the appearance and any behavior outside the automated checks yourself. A browser pass still requires review.
+
+See the [Coding Desk standalone browser guide](https://domenicoamelino.github.io/local-coding-desk/team.html#standalone-web) for limits and interaction hooks.
+
+## Conversational planning with OpenCode
+
+Use matching versions of the Coding Desk manager, OpenCode relay and owner-only Coding pipe. Keep a saved chat open so Open WebUI supplies its chat identifier. Use one chat per draft.
+
+1. Ask `status` and check the active workspace.
+2. Describe a single outcome, for example `Add a theme picker to index.html and remember the selection across reloads.` The planner can infer a standalone web runner. Answer functional questions in the same chat.
+3. Try `Explain step 1`, `Change step 2 to include keyboard navigation` and `Show the plan`. To start over say `forget draft`.
+4. Say `I approve the plan` to obtain the owner link. Read the actual scope on the owner page before confirming. Separate approvals still apply to installs, Git operations and environments.
+5. Ask `Is this task still ongoing?` or `Do you need my input?` in either interface. Streaming chat can also show progress. Review code with `Show the diff` in OpenCode.
+
+Each chat owns its draft. Approved workflow status follows the workspace. Drafts expire after 24 hours. If the chat history is reset, check `results` before submitting another request. Explicit team commands skip draft editing and still require owner review.
+
+## Follow a feature from request to review
+
+Try a single goal in the active workspace, for example *Edit only index.html. Add a theme dialog with predefined themes and custom hex colors. Selecting a preset keeps the dialog open. Apply saves and closes. Persist the choice across reloads. Support JSON import and export.*
+
+- Before approval, check the file scope and the offline browser checks on the owner page. Decline any unexpected permission.
+- After approval, open Workflow. Select an agent to see its evidence, decision summary and handoff. If streaming stops, type `results` before retrying.
+- For a pending workflow, use `questions` and answer the latest item. A repeated question requires new information. Use `Replace task:` only to restate the complete task, including earlier choices and file limits. Confirm the revised scope separately.
+- A draft or a finished chat message is insufficient proof of implementation. Check the net changes, Tester evidence and final review. Inspect the diff in OpenCode. Commit and push remain separate owner decisions.
+
+When updating a running installation, export the existing Coding function privately. Preserve its owner ID, access restrictions and signing key. Update only that function after deploying the matching manager and relay. Verify a new saved chat can show and explain a draft without starting work. If the function fails, restore the exported source and check the manager version before retrying. No restart of meeting processing is required.
+
+### Troubleshooting a stalled plan
+
+If the Architect asks again about a decision already made, open the previous attempts and decision log. Compare the approved text with the rejected plan and review feedback. Avoid submitting duplicate runs. A pending design question can leave the Developer, Tester and Reviewer skipped. Verify the actual diff before assuming any feature was delivered.
+
+The reference deployment passed live draft generation, step explanation and pending question lookup. The standalone theme trial stopped in planning. This is a known limitation of the current planning and review models.
+
+## Execution-first planning
+
+Use a saved Coding chat. Describe observable behavior, files the team may change and any compatibility requirements. Mention an existing dialog if you want its behavior reused. Leave private naming and implementation details to the team. If files from an older app must import, specify that requirement before approval.
+
+1. Review the draft, request changes if necessary and confirm the exact owner proposal once.
+2. Open the Architect stage. Internal decisions and optional design feedback can appear there without pausing development. A concrete defect or unsafe plan still blocks execution.
+3. Check Tester for actual browser or test results, then Reviewer and the measured diff. Optional feedback alone cannot establish completion. A failed browser check still requires correction or review.
+4. For a technical stop, inspect the failed stage before retrying. For unresolved product behavior, answer the latest linked question. Never submit the same task repeatedly to clear a stop.
+
+This behavior requires a matching Coding Desk manager, relay and Coding function. Isolated planning validation does not upgrade an existing installation or resume a pending request.
+
+## Start a new change after a deployment
+
+1. Open a new saved chat and select **SMARTINI’s Coding**. Send `status`, then `results` and `questions`. Verify the active project and check for work already in progress.
+2. To continue an existing task, open its latest question. To start a separate request, describe the new behavior in a fresh chat. Clearing a draft leaves existing files and approvals unchanged.
+3. Review the planned files and test strategy. An owner review link expires after five minutes. Confirm only a current, accurate proposal. Check the workflow before repeating an expired or interrupted interaction.
+4. Inspect the measured changes and browser checks. Use OpenCode for the actual diff. A technical question about a line number is an implementation issue. Check the repository evidence and preserve existing permissions.
+5. Keep function exports private. The source template in this repository uses an owner placeholder. Retain the existing owner binding when updating a deployed function. Verify the saved version with a second private export.
+
+### Interpreting a supervised result
+
+A browser-tested fix applied outside the agent workflow leaves the original attempt in its recorded state. If a separate repair is already present, review the file and test it before responding to an old question. Confirming another proposal can start another edit. In the reference theme trial, the Developer stopped during context compaction. The supervised version passed browser acceptance. The agent did not complete that feature autonomously.
+
+For a new trial choose a small, independent behavior. Record the initial diff, the workflow link, any intervention and the final browser result. Count a run as autonomous only if the agents made the change and passed the agreed checks without a manual code repair.

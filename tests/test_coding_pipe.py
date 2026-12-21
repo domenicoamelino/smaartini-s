@@ -69,6 +69,42 @@ class CodingTests(unittest.TestCase):
         self.assertIn('Run summary',chunks[-1])
         self.assertNotIn('Run summary',chunks[1])
 
+    def test_decision_link_hint(self):
+        async def collect():
+            stream = await self.pipe.pipe(dict(self.body, stream=True), self.owner)
+            return [chunk async for chunk in stream]
+        replies = ['[Review team for trial](https://example.invalid/action/demo)',
+                   'FINAL **Decision log** Developer stopped']
+        with patch.object(self.pipe, '_request', side_effect=replies), patch.object(asyncio, 'sleep'):
+            chunks = asyncio.run(collect())
+        self.assertIn('select a stage for evidence', chunks[-1])
+        self.assertIn('Developer stopped', chunks[-1])
+
+    def test_draft_guidance(self):
+        with patch.object(self.pipe, '_request', return_value='**Draft plan v1**') as call:
+            reply=asyncio.run(self.pipe.pipe(self.body,self.owner,__chat_id__='chat-1234'))
+            self.assertIn('stays in this chat',reply)
+            call.assert_called_once()
+
+    def test_completion_receipts(self):
+        async def collect():
+            stream = await self.pipe.pipe(dict(self.body, stream=True), self.owner)
+            return [chunk async for chunk in stream]
+        for message, heading in [('No net file changes since approval', 'No changes'),
+                                 ('Verification incomplete', 'Review needed'),
+                                 ('Verification incomplete. Desktop and mobile browser checks passed', 'Review needed'),
+                                 ('Verification incomplete. Optional design feedback recorded', 'Review needed'),
+                                 ('Verification incomplete. Browser checks failed', 'Review needed')]:
+            replies = ['[Review team for trial](https://example.invalid/action/demo)', 'FINAL ' + message]
+            with patch.object(self.pipe, '_request', side_effect=replies), patch.object(asyncio, 'sleep'):
+                chunks = asyncio.run(collect())
+            if 'Optional design feedback' in message:
+                self.assertIn('nonblocking suggestions',chunks[-1])
+            if 'browser checks' in message.lower():
+                self.assertIn('select Tester', chunks[-1])
+            self.assertIn('Run summary | ' + heading, chunks[-1])
+            self.assertIn(message, chunks[-1])
+
     def test_question(self):
         async def collect():
             stream = await self.pipe.pipe(dict(self.body, stream=True), self.owner)
@@ -79,4 +115,7 @@ class CodingTests(unittest.TestCase):
             chunks = asyncio.run(collect())
         self.assertIn("Only the owner page can start work", chunks[0])
         self.assertIn("Answer this question", chunks[-1])
+        self.assertIn("grants no permission", chunks[-1])
+        self.assertIn("workflow link follows approved attempts", chunks[0])
+        self.assertIn("Review the follow-up", chunks[-1])
         self.assertTrue(request.call_args.args[0]["messages"][0]["content"].startswith("watch "))
