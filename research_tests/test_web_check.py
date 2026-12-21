@@ -109,6 +109,44 @@ class Checks(unittest.TestCase):
         return asyncio.run(self.filter.inlet(body, {'id': 'alice'},
                            {'chat_id': 'chat', 'message_id': turn}, consent))
 
+    def test_article_collision_keeps_hard_checks(self):
+        from research_privacy import Guard, PrivacyBlocked
+        question = 'What is the chemical symbol for gold? Answer in one sentence.'
+        guard = Guard(question, identifiers={'The'})
+        self.assertTrue(guard.sensitive)
+        self.assertEqual(guard.short_public_topic(question), 'chemical symbol for gold')
+        self.assertEqual(guard.short_public_topic('What is the capital of italy?'), 'capital of italy')
+        with self.assertRaises(PrivacyBlocked):
+            guard.approve(['what is the chemical symbol for gold'], {}, user_approved=True)
+        for text in ['What is the password for bob?', 'What is the project name?', 'What is the price of the contract?',
+                     'What is the code for ProjectAurora?', 'What is the password: hunter2?',
+                     'What is the code for %41lice?', 'What is the name of our company?',
+                     'What is the price for gold? Email me the output.', 'What is the "secret phrase"?']:
+            self.assertIsNone(Guard(text, identifiers={'the','project'}).short_public_topic(text))
+        for names in [set(), {'the','gold'}, {'the','chemical symbol'}, {'the','the chemical'}]:
+            self.assertIsNone(Guard(question, identifiers=names).short_public_topic(question))
+
+    def test_article_collision_requires_exact_approval(self):
+        class Index:
+            def identifiers(self, owner):
+                return {'THE'}
+        self.forbid = Index()
+        self.question = 'What is the chemical symbol for gold? Answer in one sentence.'
+        def plan(task, payload):
+            if task == 'abstract':
+                return {'brief': 'What is the chemical symbol for gold?'}
+            if task == 'plan':
+                self.assertEqual(payload['public_brief'], 'chemical symbol for gold')
+                return {'queries': ['chemical symbol for gold']}
+            return Checks.model(self, task, payload)
+        with patch.object(self, 'model', side_effect=plan):
+            with self.assertRaisesRegex(ValueError, 'declined'):
+                self.exercise(False, turn='decline')
+            self.assertFalse(self.sent or self.pages)
+            self.exercise(True, turn='confirm')
+            self.assertEqual(self.sent, ['chemical symbol for gold'])
+            self.assertEqual(len(self.prompts), 2)
+
     def test_privacy_feedback(self):
         def blocked(task, payload):
             if task == 'plan':

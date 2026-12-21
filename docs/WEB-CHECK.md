@@ -25,6 +25,18 @@ Detection uses text patterns, primarily English. It can miss requests or offer u
 
 Only a literal positive confirmation approves the displayed queries. Timeout, missing interactive support or an unexpected response stops the request. Hard privacy checks still apply. The private worker stores the research question and job evidence. Other models, built-in tools and the dedicated Research function retain their existing policies. A selected model may omit citations or misinterpret evidence. Check primary sources before relying on its answer.
 
-Run python -B -m unittest discover -s research_tests -p test_web_check.py from the repository root. Tests use synthetic public responses and a temporary real job database. On the reference deployment, the Qwen preset displayed a release-date query and cancellation prevented search. Gemma 12B answered a local question about Hamlet and returned two matching source links after an approved follow-up. Gemma 26B displayed the privacy refusal. Even a public question about the chemical symbol for gold triggered a false positive. If blocked, try a short standalone topic. Never disable the privacy guard. A refusal appears as a stopped turn in Open WebUI.
+Run python -B -m unittest discover -s research_tests -p test_web_check.py from the repository root. Tests use synthetic public responses and a temporary real job database. On the reference deployment, the Qwen preset displayed a release-date query and cancellation prevented search. Gemma 12B answered a local question about Hamlet and returned two matching source links after an approved follow-up. Gemma 26B displayed the privacy refusal. If blocked, try a short standalone topic. Never disable the privacy guard. A refusal appears as a stopped turn in Open WebUI.
 
 [Open WebUI filter reference](https://docs.openwebui.com/reference/plugins/filter/)
+
+## Short public questions and private terms
+
+A term from a private index can also be an article in an ordinary question. For example, try sending the following in a Web Check chat.
+
+    /web What is the chemical symbol for gold? Answer in one sentence.
+
+If the private wording check rejects a copied passage and the only indexed match is the grammatical article "the", the worker can extract a short topic such as "chemical symbol for gold". The original passage stays blocked. The topic and any generated search terms still go through the privacy guard, and the proposed queries still require your explicit confirmation. Check the preview and decline if anything looks private.
+
+This fallback is limited to short, plain English questions with a lowercase topic. It does not remove a word from your private index or grant a general exception for any subject. Additional matches, quoted text, identifiers, private context and encoded content do not qualify. Other privacy checks and the separate Research modes keep their existing behavior. When a question is blocked, rephrase it as a standalone public topic without personal details.
+
+On the UM870, the Gemma 26B preset showed only "chemical symbol for gold" in the confirmation. The approved search returned Au. A separate synthetic address test produced generic email-validation queries. The address and its domain were absent from the recorded outbound requests. This is a targeted regression check, not a guarantee against every possible disclosure. Check generated links for stray punctuation before following them.

@@ -303,7 +303,7 @@ window.SMARTINI_ROADMAP = {
       "id": "web",
       "phase": "p4",
       "title": "Project A.3 · Web research agent",
-      "description": "Optional Web Check presets deployed for three local models. Browser checks verified cancellation, a cited follow-up and privacy refusal. Public-topic false positives and broader source quality validation remain open. General public and private research promoted to production with guarded backup and rollback. Starter cards and an in-chat help guide explain public web, approved Knowledge and Auto/Hybrid modes; work is a web-mode alias. General subjects and extra public research from approved notes are supported. Ambiguous queries pause for owner approval of exact wording, separately from Knowledge ingestion. Durable progress and resource waits retained; existing Functions and workflow versions preserved. Date reconciliation, tutorial accuracy and authenticated popup acceptance remain documented limitations, not completed validation.",
+      "description": "Optional Web Check presets deployed for three local models. Browser checks verified cancellation, a cited follow-up and privacy refusal. A narrow fallback for grammatical article collisions passed isolated and live checks with query approval preserved. A synthetic address was absent from recorded external requests. Broader false positives, citation formatting and source quality remain open. General public and private research promoted to production with guarded backup and rollback. Starter cards and an in-chat help guide explain public web, approved Knowledge and Auto/Hybrid modes; work is a web-mode alias. General subjects and extra public research from approved notes are supported. Ambiguous queries pause for owner approval of exact wording, separately from Knowledge ingestion. Durable progress and resource waits retained; existing Functions and workflow versions preserved. Date reconciliation, tutorial accuracy and authenticated popup acceptance remain documented limitations, not completed validation.",
       "status": "provisional",
       "dependsOn": [
         "chat",
@@ -316,7 +316,7 @@ window.SMARTINI_ROADMAP = {
       "id": "coding",
       "phase": "p4",
       "title": "Coding agent",
-      "description": "Optional coding client available for review. Requires a separate Local Coding Desk manager, owner verification and isolated workspaces. Validate signed proposals, question delivery and denial on a fresh host before adoption. Wider agent scope remains open.",
+      "description": "Optional coding client supports natural language requests, per-chat clarification drafts, editable repository-aware plans with version and snapshot checks, live workflow progress, completion summaries and optional test suggestions and owner-reviewed proposals. Requires a separate Local Coding Desk manager, owner verification and isolated workspaces. Validate signed proposals, question delivery and denial on a fresh host before adoption. Wider agent scope remains open.",
       "status": "tbd",
       "dependsOn": [
         "groceries"

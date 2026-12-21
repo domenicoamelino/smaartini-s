@@ -75,6 +75,27 @@ class Guard:
             tokens=words(value)
             self.ngrams.update(tuple(tokens[i:i+6]) for i in range(max(0,len(tokens)-5)))
 
+    def short_public_topic(self, question):
+        """For consent-only Web Check, reduce a short article collision to a topic.
+
+        Keep this Guard intact, including its original private passage fingerprints.
+        Never strip a name, quote, encoding, or arbitrary trailing instruction.
+        """
+        match = re.fullmatch(
+            r"(?:What|what|Who|who|Where|where|When|when) (?:is|was|are|were) the "
+            r"([a-z]{2,20}(?: [a-z]{2,20}){1,4})\?(?: [Aa]nswer in one sentence\.?)?",
+            question, re.ASCII)
+        if (not match or PRIVATE_LANGUAGE.search(question) or
+                re.search(r'\b(?:my|our|password|passphrase|pin|key|token|secret|private|internal|confidential|account|client|customer|project|employee|meeting|address|email|phone)\b', question, re.I)):
+            return None
+        norm = normalized(question)
+        if {name for name in self.identifiers if contains(norm, name)} != {'the'}:
+            return None
+        # The article must occur only in the grammatical prefix.
+        if words(question).count('the') != 1:
+            return None
+        return self.check(match[1])
+
     def check(self,text,allow_identifiers=False):
         if not isinstance(text,str) or not 2<=len(text)<=600:raise PrivacyBlocked('Invalid public wording')
         norm=normalized(text)

@@ -222,7 +222,15 @@ def run(root, row, model, knowledge, web, clock=time.monotonic):
                     key=lambda name:(not contains(normalized(row['question']),name),-len(name)))[:80]
                 abstract=infer('abstract',{'question':row['question'],'private_evidence':[s['text'][:1800] for s in private[:3]],'private_identifiers':forbidden})
                 if not isinstance(abstract,dict) or set(abstract)!={'brief'}:raise PrivacyBlocked('Invalid public brief')
-                brief=guard.check(abstract['brief'],allow_identifiers=True)
+                try:
+                    brief=guard.check(abstract['brief'],allow_identifiers=True)
+                except PrivacyBlocked as exc:
+                    # Only retry a copied-passage collision. Never publish the rejected brief.
+                    if row['mode']!='confirm-web' or str(exc)!='Private passage in public wording':
+                        raise
+                    brief=guard.short_public_topic(row['question'])
+                    if not brief:
+                        raise
             elif not approved:brief=guard.check(row['question'],allow_identifiers=True)
             if not approved:
                 stage('planning')
