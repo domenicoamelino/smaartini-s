@@ -313,26 +313,13 @@ window.SMARTINI_ROADMAP = {
       "step": 2
     },
     {
-      "id": "coding",
-      "phase": "p4",
-      "title": "Coding agent",
-      "description": "SMARTINI and OpenCode share conversational planning with separate drafts and owner review. Isolated routing verified with simulated inference. Reference deployment verified for draft generation, explanation, progress and pending questions. Execution-first planning and optional review feedback deployed on the reference installation. A linked trial reached the Developer. A supervised fallback passed browser acceptance. Autonomous delivery remains open. Standalone web checks report desktop and mobile results in chat. Decision summaries link chat to per-agent evidence, blockers and workflow handoffs. Historical reconstruction and isolated browser checks passed. Team summaries distinguish measured edits, empty attempts and incomplete verification. Bounded recovery passed isolated checks with simulated editor responses. Coding results and monitor links group approved attempts under one request with separate owner confirmations. Isolated history replay and browser checks passed. The coding client clarifies owner decisions and separates streamed updates. Matching manager support for web source inspection and internal technical questions passed isolated replay. Live integration remains pending. Optional coding client supports natural language requests, per-chat clarification drafts, editable repository-aware plans with version and snapshot checks, live workflow progress, completion summaries and optional test suggestions and owner-reviewed proposals. Requires a separate Local Coding Desk manager, owner verification and isolated workspaces. Validate signed proposals, question delivery and denial on a fresh host before adoption. Linux deployment and terminal access have scripted entry points. A clean Linux guest passed worker startup, sign-in, protected dashboard data and approved text export. Model jobs, Knowledge indexing and integrated coding checks remain open on a fresh host.",
-      "status": "tbd",
-      "dependsOn": [
-        "groceries"
-      ],
-      "milestone": false,
-      "step": null
-    },
-    {
       "id": "assistant",
       "phase": "p4",
       "title": "Personal assistant",
       "description": "Future horizon. Scope TBD. Dependencies are provisional sequencing assumptions.",
       "status": "tbd",
       "dependsOn": [
-        "web",
-        "coding"
+        "web"
       ],
       "milestone": false,
       "step": null
@@ -425,9 +412,11 @@ window.SMARTINI_ROADMAP = {
       "id": "shared-ram-admission",
       "phase": "p2",
       "title": "Shared RAM admission",
-      "description": "Check effective RAM before starting heavy work and show RAM waits on the Audio and Notes screens and surface both apps’ admission decisions in Traffic Control. Validate the Open WebUI inference route and recovery in staging before the coding-engine benchmark.",
+      "description": "Check effective RAM before starting heavy work and show RAM waits on the Audio and Notes screens and surface both apps’ admission decisions in Traffic Control. Validate the Open WebUI inference route and recovery in staging before the coding-engine benchmark. The optional Gantt pilot adds owner-reviewed Git sync, bounded multi-file editing and offline checks. Broader project support and owner acceptance remain pending.",
       "status": "provisional",
-      "dependsOn": ["phase-zero-release"],
+      "dependsOn": [
+        "phase-zero-release"
+      ],
       "milestone": false,
       "step": 6
     },

@@ -58,4 +58,4 @@ python3 tools/check_pages.py _site
 python3 -m http.server 8000 --bind 127.0.0.1 --directory _site
 ```
 
-Open http://127.0.0.1:8000/guide/ and inspect Deploy, Coding and Web Check. Review the rendered pages and the chapter list before publication. Select GitHub Actions as the repository Pages source. Run the existing manual publish workflow from main with PUBLISH only when you intend to make all these pages public. This does not install any server components.
+Open http://127.0.0.1:8000/guide/ and inspect Deploy and Web Check. Review the rendered pages and the chapter list before publication. Select GitHub Actions as the repository Pages source. Run the existing manual publish workflow from main with PUBLISH only when you intend to make all these pages public. This does not install any server components.

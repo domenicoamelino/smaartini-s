@@ -1,6 +1,6 @@
 # SMARTINI’s usage cheat sheet
 
-[New Linux installation and remote setup](DEPLOY.md) · [Optional coding workflow](CODING.md)
+[New Linux installation and remote setup](DEPLOY.md)
 
 
 Current workflow: **30 October 2026 · 2.7.1**. Everything is already installed on the MINISFORUM.

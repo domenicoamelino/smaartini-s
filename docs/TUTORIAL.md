@@ -2,7 +2,7 @@
 
 # Use the integration and choose languages
 
-[New Linux installation and remote setup](DEPLOY.md) · [Optional coding workflow](CODING.md)
+[New Linux installation and remote setup](DEPLOY.md)
 
 
 ## Choose settings inside Open WebUI

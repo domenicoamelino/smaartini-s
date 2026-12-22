@@ -1,6 +1,6 @@
 # Deploy SMARTINI’s and run your first two jobs
 
-Start here for a new installation. Use a dedicated Linux account and a private machine or VM. Local Coding Desk is optional. This procedure does not reproduce the entire UM870. Existing operators should use the [operations guide](OPERATIONS.md) instead of running a second stack.
+Start here for a new installation. Use a dedicated Linux account and a private machine or VM. This procedure does not reproduce the entire UM870. Existing operators should use the [operations guide](OPERATIONS.md) instead of running a second stack.
 
 ## Pick a target
 
@@ -98,7 +98,6 @@ flowchart TD
 2. **Text.** In another saved chat select Text. Enter a date and title, paste `# Orion notes` and a line saying “The demo mascot is a fox.” Save the draft, open review, check the Markdown and save a revision. This path does not require transcription. See [Text](TEXT-ADOPTION.md).
 3. **Dashboard.** Open /meeting-ui/dashboard/ on the same private origin. Filter Audio and Text separately. Confirm the right user owns both drafts. Review the saved revisions before using Approve for Knowledge. Inspect the worker data directory for approved exports with `find ~/.local/share/smartinis/data -name knowledge.md`. Approval and indexing are separate operations.
 4. **Knowledge.** Create a private test collection in Open WebUI. For a manual trial upload an approved Markdown snapshot to it. In a fresh chat attach only that collection and ask “What colour did Orion choose?” Check the source citation and expected answer violet. Repeat with the mascot. For automatic ingestion follow the [ingestion guide](../ingestion/README.md), pointing meetings_root at the worker’s actual data directory. Verify the collection, API key permissions and dry run before `sync --apply --limit 1`. Inspect status and retrieval before enabling a timer. If you prefer local files, keep reviewed Markdown in a private searchable folder and skip synchronization.
-5. **Optional coding.** Follow [Connect Local Coding Desk](CODING.md). Use a separate owner-only Function. The coding manager needs neither your meeting data nor access to Knowledge.
 
 For deeper details see [system architecture](ARCHITECTURE.md), [audio pipeline](AUDIO-PIPELINE-AND-TRAFFIC-CONTROL.md), [Knowledge](KNOWLEDGE-BASE.md) and [Web Check](WEB-CHECK.md).
 

@@ -1,6 +1,6 @@
 # Getting started with SMARTINI’s
 
-[New Linux installation and remote setup](DEPLOY.md) · [Optional coding workflow](CODING.md)
+[New Linux installation and remote setup](DEPLOY.md)
 
 
 Start with a short recording. You’ll go from an uploaded file to a reviewed recap and learn where to check progress along the way.

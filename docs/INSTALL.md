@@ -2,7 +2,7 @@
 
 # Build and connect the integration
 
-[New Linux installation and remote setup](DEPLOY.md) · [Optional coding workflow](CODING.md)
+[New Linux installation and remote setup](DEPLOY.md)
 
 
 This is a Linux reference recipe for **existing** Open WebUI and Ollama services, both reachable on the host. Complete [prerequisites](PREREQUISITES.md) first. Nothing here installs/updates either prerequisite. Back up an existing deployment before changing routes.
